@@ -1,0 +1,45 @@
+.TH FORMAT 1  "@DATE@" "format @VERSION@" "User Commands"
+.SH NAME
+format \- Format disorganized files.
+.SH SYNOPSIS
+.B format
+[\fIOPTIONS\fR [\fIOUTPUT-FILE\fR]\fR] \fIINPUT-FILE\fR \fIREGEX-FILE\fR
+.SH DESCRIPTION
+.B format
+Is a text manipulating command used to extract fields from a jumbled file and outputs them in field order according to the regex provided.
+.SH FLAGS
+.TP
+\fB\-i\fR, \fB\-\-ignore\fR
+\fIIGNORE\fR text field mismatch (default: requires equal field counts).
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+\fIHELP\fR: display help message.
+.TP
+\fB\-C\fR, \fB\-\-nocolor\fR
+Suppress \fICOLORED\fR output.
+.TP
+\fB\-a\fR, \fB\-\-append\fR
+\fIAPPEND\fR output to the output file (default: overwrites).
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
+Set the \fIOUTPUT\fR file. If File is \fI1\fR, print to stdout (default: \fIoutput.tsv\fR).
+.SH EXAMPLES
+.TP
+Output to stdout:
+format --output=1 input.txt regex.re
+.TP
+Append to output file:
+format -ao out.tsv input.txt regex.re
+.TP
+Ignore mismatch:
+format -i input.mismatch.txt regex.re
+.TP
+Suppress colors:
+format -Ch
+.SH EXIT STATUS
+0 on success, 1 on any error (message on stderr)
+.SH AUTHOR
+Nyang'ada Stone Bradley <\fIridddle5050@gmail.com\fR>
+.SH SEE ALSO
+.BR paste (1)
+.BR grep (1)
