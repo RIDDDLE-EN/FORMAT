@@ -25,6 +25,17 @@ find_project_root() {
 	return 1
 }
 
+install_vim_plugin() {
+	local VIM_SITE=/usr/share/vim/vimfiles
+
+	if [[ -d "$WD/vim" ]]; then
+		$SUDO mkdir -p "$VIM_SITE/{ftdetect,syntax,ftplugin}"
+		[[ -d "$WD/vim/ftdetect" ]] && $SUDO install -m 644 "$WD"/vim/ftdetect/* "$VIM_SITE/ftdetect/"
+		[[ -d "$WD/vim/syntax" ]] && $SUDO install -m 644 "$WD"/vim/syntax/* "$VIM_SITE/syntax/"
+		[[ -d "$WD/vim/ftplugin" ]] && $SUDO install -m 644 "$WD"/vim/ftplugin/* "$VIM_SITE/ftplugin/"
+	fi
+}
+
 WD=$(locate --regex '/FORMAT$' 2>/dev/null | head -n 1 )
 
 if [[ -z "${WD:-}" ]] || [[ ! -d "$WD/src" ]]; then
@@ -120,6 +131,8 @@ if [[ -d "$WD/completions" ]] && compgen -G "$WD/completions/*" >/dev/null; then
 fi
 
 $SUDO ln -sf "$BIN/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}"
+
+install_vim_plugin
 printf "DONE INSTALLING\n\n"
 printf "%s --help:\n" "$SRC_NAME"
 "$SRC_NAME" --help
