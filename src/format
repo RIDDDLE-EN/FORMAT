@@ -102,7 +102,7 @@ total() {
 mismatch() {
 	local t fields mod i
 	t=$(total)
-	fields=$(grep -cve '^[[:space:]]*$' "$RE_FILE")
+	fields=$(count_regex_fields)
 	[[ "$fields" -eq 0 ]] && fields=$(wc -l <"$RE_FILE")
 	mod=$(( t % fields ))
 	if [[ $mod -ne 0 ]]; then
@@ -208,10 +208,15 @@ output() {
 	exit 0
 }
 
+count_regex_fields() {
+	awk '!/^[[:space:]]*($|#)/ { c++ } END { print c + 0 }' "$RE_FILE"
+}
+
 process() {
 	local i=1
 	while IFS= read -r re || [[ -n "$re" ]]; do
-		[[ -z "$re" ]] && continue
+		[[ -z "${re//[[:space:]]/}" ]] && continue
+		[[ "$re" =~ ^[[:space:]]*# ]] && continue
 		grep -E "$re" "$SRC" > "$tmp/field_${i}"
 		(( i++ ))
 	done < "$RE_FILE"
