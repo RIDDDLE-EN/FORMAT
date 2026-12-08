@@ -1,0 +1,240 @@
+#!/usr/bin/bash
+
+usage() {
+	local code="${1:-1}"
+	printf "\n%sformat%s - To format disorganized files.\n\n" "$GREEN" "$RESET"
+	printf "%sUSAGE:%s\n" "$BOLD" "$RESET"
+	printf "  %sformat%s [%sOPTIONS%s] %s<input-file> <regex-file>%s\n\n"\
+		"$CYAN" "$RESET" "$YELLOW" "$RESET" "$GREEN" "$RESET"
+	printf "%sOPTIONS:%s\n" "$BOLD" "$RESET"
+	printf "  %s-i, --ignore%s		%sIGNORE%s text field mismatch (default: requires equal field counts).\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
+	printf "  %s-h, --help%s		%sHELP%s: display this text and exit.\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
+	printf "  %s-C, --nocolor%s		Suppress %sCOLORED%s output.\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
+	printf "  %s-a, --append%s		%sAPPEND%s output to the output file (default: overwrites).\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
+	printf "  %s-o, --output FILE%s	Set the %sOUTPUT%s file. If File is %s1%s, print to stdout (default: %soutput.tsv%s).\n\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET" "$CYAN" "$RESET" "$CYAN" "$RESET"
+	printf "%sEXAMPLES:%s\n" "$BOLD" "$RESET"
+	printf "  %sformat -iao out.tsv input.txt regex.re%s\n" "$CYAN" "$RESET"
+	printf "  %sformat --ignore --append --output=1 input.txt regex.re%s\n\n" "$CYAN" "$RESET"
+	exit "$code"
+}
+
+init_colors() {
+	if [[ $COLORED -eq 1 ]]; then
+		BOLD=$'\033[1m' GREEN=$'\033[1;32m' RED=$'\033[1;31m'
+		STRONG_ERR=$'\033[1;97;41m' DIM=$'\033[2m' MAGENTA=$'\033[1;35m'
+		CYAN=$'\033[1;34m' YELLOW=$'\033[1;33m' RESET=$'\033[0m'
+	else
+		BOLD="" GREEN="" RED=""
+		STRONG_ERR="" DIM="" MAGENTA=""
+		CYAN="" YELLOW="" RESET=""
+	fi
+}
+
+parse_flags() {
+	IGNORE=0
+	COLORED=1
+	APPEND=0
+	OUT=""
+
+	for arg in "$@"; do
+		case "$arg" in
+			-C|--nocolor) COLORED=0 ;;
+		esac
+	done
+	init_colors
+
+	local parsed
+	if ! parsed=$(getopt -o ihCao: -l help,ignore,nocolor,append,output: -n "format" -- "$@"); then
+		printf "%sSee 'format --help' for usage.%s\n" "$RED" "$RESET" >&2
+		exit 1
+	fi
+
+	eval set -- "$parsed"
+	while true; do
+		case "$1" in
+			-i|--ignore) 	IGNORE=1; shift ;;
+			-h|--help) 	usage 0 ;;
+			-C|--nocolor) 	COLORED=0; init_colors; shift ;;
+			-a|--append) 	APPEND=1; shift ;;
+			-o|--output) 	OUT=$2; shift 2 ;;
+			--) shift; break ;;
+			*) 
+				printf "%sUnexpected option:%s%s see (%sformat -h%s)\n" "$RED" "$RESET" "$RESET" "$BOLD" "$RESET" >&2
+			       exit 1
+		       	       ;;
+		esac
+	done
+
+	[[ $# -eq 0 ]] && usage 1
+	if [[ $# -ne 2 ]]; then
+		printf "%sExpected 2 arguments (<input-file> <regex-file>), got %d see (format --help).%s\n" "$RED" "$#" "$RESET" >&2 
+		exit 1
+	fi
+
+	if [[ ! -r "$1" ]] || [[ ! -r "$2" ]]; then
+		printf "%sThe file provided doesn't exist or is not readable.%s\n" "$RED" "$RESET" >&2
+		exit 1
+	fi
+
+	SRC="$1"
+	RE_FILE="$2"
+	OUTPUT="${OUT:-output.tsv}"
+}
+
+total() {
+	local total_lines=0
+	local count
+	: > "$tmp/counts"
+	for file in "$tmp"/field_*; do
+		[[ -e "$file" ]] || continue
+		count=$(wc -l < "$file")
+		printf "%s\n" "$count" >> "$tmp/counts"
+		(( total_lines += count ))
+	done
+	printf "%s\n" "$total_lines"
+}
+
+mismatch() {
+	local t fields mod i
+	t=$(total)
+	fields=$(grep -cve '^[[:space:]]*$' "$RE_FILE")
+	[[ "$fields" -eq 0 ]] && fields=$(wc -l <"$RE_FILE")
+	mod=$(( t % fields ))
+	if [[ $mod -ne 0 ]]; then
+		printf "%sFIELD MISMATCH%s: Make sure fields have equal counts or pass %s--ignore%s / %s-i%s.\n" "$RED" "$RESET" "$YELLOW" "$RESET" "$YELLOW" "$RESET" >&2
+
+		mapfile -t counts < "$tmp/counts"
+		local num_fields="${#counts[@]}"
+
+		local mode_val="" mode_freq=0 distinct_vals=0
+		while read -r freq val; do
+			(( distinct_vals++ ))
+			if [[ "$freq" -gt "$mode_freq" ]]; then
+				mode_freq="$freq"
+				mode_val="$val"
+			fi
+		done < <(printf "%s\n" "${counts[@]}" | sort -n | uniq -c)
+
+		local half_split=0 half_idx=0
+		if (( num_fields % 2 == 0 && distinct_vals == 2 )); then
+			half_idx=$(( num_fields / 2 ))
+			local first_val="${counts[0]}" c1=0 c2=0
+			for c in "${counts[@]}"; do
+				if [[ "$c" == "$first_val" ]]; then
+					(( c1++ ))
+				else
+					(( c2++ ))
+				fi
+			done
+			if (( c1 == half_idx && c2 == half_idx )); then
+				half_split=1
+			fi
+		fi
+
+		for (( i = 0; i < num_fields; i++ )); do
+			local field_num=$(( i + 1 ))
+			local val="${counts[$i]}"
+
+			if (( half_split == 1 )); then
+				if (( i >= half_idx )); then
+					printf "%s[Field %d: %s (2nd half)]%s  " "$STRONG_ERR" "$field_num" "$val" "$RESET" >&2
+				else
+					printf "%sField %d: %s%s  " "$YELLOW" "$field_num" "$val" "$RESET" >&2
+				fi
+			elif (( mode_freq > 1 )); then
+				if [[ "$val" != "$mode_val" ]]; then
+					printf "%s[Field %d: %s !]%s  " "$STRONG_ERR" "$field_num" "$val" "$RESET" >&2
+				else
+					printf "%sField %d: %s%s  " "$DIM" "$field_num" "$val" "$RESET" >&2
+				fi
+			else
+				printf "%sField %d: %s%s  " "$RED" "$field_num" "$val" "$RESET" >&2
+			fi
+		done
+		printf "\n" >&2
+		exit 1
+	fi
+}
+
+print_colored_stdout() {
+	local palette=("$CYAN" "$GREEN" "$YELLOW" "$MAGENTA")
+	local line_no=0
+	local  idx col c_start
+	while IFS= read -r line; do
+		(( line_no++ ))
+		if (( COLORED == 1 )); then
+			printf "%s%6d%s\t" "$DIM" "$line_no" "$RESET"
+		else
+			printf "%6d\t" "$line_no"
+		fi
+
+		idx=0
+		while IFS= read -r -d $'\t' col; do
+			if (( idx > 0 )); then
+				printf "\t"
+			fi
+			if [[ -z "$col" ]] && (( COLORED == 1 )); then
+				printf "%s.%s" "$DIM" "$RESET"
+			elif (( COLORED == 1 )); then
+				c_start="${palette[$(( idx % 4 ))]}"
+				printf "%s%s%s" "$c_start" "$col" "$RESET"
+			else
+				printf "%s" "$col"
+			fi
+			(( idx++ ))
+		done < <(printf "%s\t" "$line")
+		printf "\n"
+	done < "$tmp/output"
+}
+
+output() {
+	if [[ "$OUTPUT" == "1" ]]; then
+	      	printf "%sOUTPUT:%s\n" "$CYAN" "$RESET"
+		print_colored_stdout
+		exit 0
+	fi
+
+	if [[ $APPEND -eq 1 ]]; then
+		cat "$tmp/output" >> "$OUTPUT"
+	else
+		cat "$tmp/output" > "$OUTPUT"
+	fi
+	chmod 644 "$OUTPUT"
+	exit 0
+}
+
+process() {
+	local i=1
+	while IFS= read -r re || [[ -n "$re" ]]; do
+		[[ -z "$re" ]] && continue
+		grep -E "$re" "$SRC" > "$tmp/field_${i}"
+		(( i++ ))
+	done < "$RE_FILE"
+
+	[[ $IGNORE -eq 0 ]] && mismatch
+
+	: > "$tmp/output"
+	local first=1
+	for file in "$tmp"/field_*; do
+		[[ -e "$file" ]] || continue
+		if [[ "$first" -eq 1 ]]; then
+			cp "$file" "$tmp/output"
+			first=0
+		else
+			paste "$tmp/output" "$file" > "$tmp/output.next"
+			mv "$tmp/output.next" "$tmp/output"
+		fi
+	done
+
+	output
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf $tmp' EXIT
+parse_flags "$@"
+process
