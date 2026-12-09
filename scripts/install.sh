@@ -114,6 +114,18 @@ if ! command -v shc >/dev/null; then
 	fi
 fi
 
+
+$SUDO shc -r -f "$SRC_PATH" -o "$tmp/${SRC_NAME}_$VERSION"
+TEST_PATH=./tests/test_format.sh
+printf "Testing %s Binary\n" "$SRC_NAME"
+
+if "$TEST_PATH" "$SRC_PATH" >/dev/null ; then 
+	printf "PASSED ALL THE TESTS\n"
+else
+	printf "FIX THIS FIRST\n"
+	exit 1
+fi
+
 for file in "$BIN/${SRC_NAME}"*; do
 	if [[ -h $file ]]; then 
 		echo "Removing $file" 
@@ -121,7 +133,6 @@ for file in "$BIN/${SRC_NAME}"*; do
 	fi
 done
 
-shc -r -f "$SRC_PATH" -o "$tmp/${SRC_NAME}_$VERSION"
 
 $SUDO install -m 555 "$tmp/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}_$VERSION"
 if [[ -d "$WD/completions" ]] && compgen -G "$WD/completions/*" >/dev/null; then

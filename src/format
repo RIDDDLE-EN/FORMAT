@@ -90,12 +90,12 @@ total() {
 	local total_lines=0
 	local count
 	: > "$tmp/counts"
-	for file in "$tmp"/field_*; do
+	while IFS= read -r file; do
 		[[ -e "$file" ]] || continue
 		count=$(wc -l < "$file")
 		printf "%s\n" "$count" >> "$tmp/counts"
 		(( total_lines += count ))
-	done
+	done < <(printf "%s\n" "$tmp"/field_* | sort -V)
 	printf "%s\n" "$total_lines"
 }
 
@@ -142,7 +142,7 @@ mismatch() {
 
 			if (( half_split == 1 )); then
 				if (( i >= half_idx )); then
-					printf "%s[Field %d: %s (2nd half)]%s  " "$STRONG_ERR" "$field_num" "$val" "$RESET" >&2
+					printf "%s[Field %d: %s !]%s  " "$STRONG_ERR" "$field_num" "$val" "$RESET" >&2
 				else
 					printf "%sField %d: %s%s  " "$YELLOW" "$field_num" "$val" "$RESET" >&2
 				fi
@@ -173,12 +173,12 @@ render_aligned() {
 		idx=0
 		while IFS= read -r -d $'\t' col; do
 			local display_col="$col"
-			if (( use_colors_and_lineno == 1 )) &&[[ -z "$display_col" ]]; then
+			if (( use_colors_and_lineno == 1 )) && [[ -z "$display_col" ]]; then
 			       display_col="."
 			fi
 			local len="${#display_col}"
 			if [[ -z "${col_widths[$idx]:-}" ]] ||  (( len > col_widths[idx] )); then
-				col_widths[$idx]="$len"
+				col_widths["$idx"]="$len"
 			fi
 			(( idx++ ))
 		done < <(printf "%s\t" "$line")
@@ -197,7 +197,7 @@ render_aligned() {
 		idx=0
 		while IFS= read -r -d $'\t' col; do
 			if (( idx > 0 )); then
-				printf " "
+				printf "  "
 			fi
 
 			local display_col="$col"
@@ -254,7 +254,13 @@ process() {
 	while IFS= read -r re || [[ -n "$re" ]]; do
 		[[ -z "${re//[[:space:]]/}" ]] && continue
 		[[ "$re" =~ ^[[:space:]]*# ]] && continue
-		grep -E "$re" "$SRC" > "$tmp/field_${i}"
+		if ! grep -E "$re" "$SRC" > "$tmp/field_${i}"; then
+			local status=$?
+			if (( status > 1 )); then
+				printf "%sInvalid regex (exit %d): %s%s\n" "$RED" "$status" "$re" "$RESET" >&2
+				exit 1
+			fi
+		fi
 		(( i++ ))
 	done < "$RE_FILE"
 

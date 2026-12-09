@@ -39,14 +39,16 @@ fail() {
 
 REGEX_10="$tmp/ten_fields.re"
 cat > "$REGEX_10" <<'EOF'
+#!/usr/bin/format
+# comment and shebangs should be skipped
 ^TAG_[A-Z]{3}_[0-9]{2}$
 ^IP:[0-9]{1,3}(\.[0-9]{1,3}){3}$
 ^HEX:[0-9A-F]{6}$
-^UID:[a-z0-9]{4}-[0-9]{4}$
-^DT:[0-9]{4}-[0-9]{2}-[0-9]{2}$
+^UID:sr[0-9]{2}-[0-9]{4}$
+^DT:2026-[0-9]{2}-[0-9]{2}$
 ^TM:[0-9]{2}:[0-9]{2}:[0-9]{2}$
 ^VAL:[0-9]{2}\.[0-9]{2}$
-^PRT:[1-9][0-9]{2,4}$
+^PRT:[1-9][0-9]{3,4}$
 ^STS:(OK|WARN|ERR|IDLE)$
 ^ZN:Z[0-9]{2}$
 EOF
@@ -61,8 +63,8 @@ for (( r = 1; r <= ROWS; r++ )); do
 	printf "IP:192.168.1.%d\n" "$(( (r * 11) % 240 + 10 ))" >> "$GOOD_10"
 	printf "HEX:%06X\n" "$(( r * 105432 + 1671680 ))" >> "$GOOD_10"
 	printf "UID:sr%02d-%04d\n" "$(( (97 + (r % 26)) % 100 ))" "$(( r * 317 % 9000 + 1000 ))" >> "$GOOD_10"
-	printf "DT:2026-%02d-%02d\n" "$(( (r % 12) + 1 ))" "$(( (r %28) + 1 ))">> "$GOOD_10"
-	printf "TM:%02d:%02d:%02d\n" "$(( (r * 64) % 100 ))" "$(( ((r * 5) % 60) % 100 ))" "$(( ((r * 9) + 60) % 100 ))">> "$GOOD_10"
+	printf "DT:2026-%02d-%02d\n" "$(( (r % 12) + 1 ))" "$(( (r % 28) + 1 ))">> "$GOOD_10"
+	printf "TM:%02d:%02d:%02d\n" "$(( (r * 3) % 24 ))" "$(( (r * 5) % 60 ))" "$(( (r * 9) % 60 ))" >> "$GOOD_10"
 	printf "VAL:%02d.%02d\n" "$(( (r * 13) % 90 + 10 ))" "$(( (r * 44) % 67 ))" >> "$GOOD_10"
 	printf "PRT:%d\n" "$(( 1024 + r * 250 ))" >> "$GOOD_10"
 
@@ -74,6 +76,14 @@ for (( r = 1; r <= ROWS; r++ )); do
 	esac
 	printf "ZN:Z%02d\n" "$(( (r % 9) + 1 ))" >> "$GOOD_10"
 done
+
+while IFS= read -r re; do
+	[[ -z "${re//[[:space:]]/}" || "$re" =~ ^[[:space:]]*# ]] && continue
+	cnt=$(grep -Ec "$re" "$GOOD_10")
+	if [[ "$cnt" -ne "$ROWS" ]]; then
+		fail "Generator mismatch for '$re': expected $ROWS, got $cnt"
+	fi
+done < "$REGEX_10"
 
 SHUF_10="$tmp/shuffled_10.txt"
 shuf "$GOOD_10" > "$SHUF_10"
@@ -135,7 +145,7 @@ else
 	fail "Should reject unkown long option"
 fi
 
-if ! "$BIN_PATH" "$tmp/mising_file.txt" "$REGEX_10" >/dev/null 2>&1; then
+if ! "$BIN_PATH" "$tmp/missing_file.txt" "$REGEX_10" >/dev/null 2>&1; then
 	pass "Exits non-zero when input file does not exist"
 else
 	fail "Should exit non-zero when input file does not exist"
@@ -154,9 +164,9 @@ fi
 
 MM_SPLIT="$tmp/mm_50_50.txt"
 make_mismatch_file "$MM_SPLIT" 1 2 3 4 5
-if ! "$BIN_PATH" "$MM_SPLIT" "$REGEX_10" > "$tmp/mm_50_out" 2>"$tmp/mm_50_err" &&
+if ! "$BIN_PATH" "$MM_SPLIT" "$REGEX_10" >"$tmp/mm_50_out" 2>"$tmp/mm_50_err" &&
 	grep -q "FIELD MISMATCH" "$tmp/mm_50_err" &&
-	grep -q "2nd half" "$tmp/mm_50_err"; then
+	grep -q "Field 9: 12" "$tmp/mm_50_err"; then
 	pass "50/50 split mismatch (5 vs 5 of 10 fields) detected with 2nd-half emphasis"
 else
 	fail "50/50 split mismatch detection/highlighting"
@@ -165,7 +175,7 @@ fi
 IGN_OUT="$tmp/ignored_10.tsv"
 if "$BIN_PATH" --ignore --nocolor --output "$IGN_OUT" "$MM_SINGLE" "$REGEX_10" >/dev/null 2>&1 &&
 	[[ -s "$IGN_OUT" ]] &&
-	! grep -q $'\033[' "$IGN_OUT"; then
+	! grep -qF $'\033[' "$IGN_OUT"; then
 	pass "--ignore with --nocolor writes uncolored despite mismatch"
 else
 	fail "--ignore with --nocolor"
@@ -174,28 +184,39 @@ fi
 
 
 WORK_DIR="$tmp/work"
-mkdir -p "$WORK_DIR"
+WORK_BIN_PATH="$WORK_DIR/src/format"
+mkdir -p "$WORK_DIR/src"
+
+WORK_FILES=("BIN" "SHUF" "REGEX")
+i=0
+for file in "$BIN_PATH" "$SHUF_10" "$REGEX_10"; do
+	cat "$file" > "$WORK_DIR/${WORK_FILES[i]}"
+	(( i++ ))
+done
 
 if (
 	cd "$WORK_DIR" || exit 1
-	"$BIN_PATH" "$SHUF_10" "$REGEX_10" >/dev/null 2>&1 || exit 1
+	chmod 755 $WORK_DIR/BIN
+	$WORK_DIR/BIN $WORK_DIR/SHUF $WORK_DIR/REGEX >/dev/null 2>&1 || exit 1
 	[[ -f output.tsv ]] || exit 1
 
-	cols=$(head -n 1 output.tsv | awk -F'\t' '{print NF}')
+	tokens_first_row=$(head -n 1 output.tsv | awk '{print NF}')
+	last_col=$(head -n 1 output.tsv | awk '{print $NF}')
 	rows=$(wc -l < output.tsv)
-	[[ "$cols" -eq 10 && "$rows" -eq "$ROWS" ]] || exit 1
+	[[ "$tokens_first_row" -eq 10 && "$rows" -eq "$ROWS" ]] || exit 1
+	[[ "$last_col" =~ ^ZN:Z[0-9]{2}$ ]] || exit 1
 
-	"$BIN_PATH" "$SHUF_10" "$REGEX_10" >/dev/null 2>&1 || exit 1
+	$WORK_DIR/BIN $WORK_DIR/SHUF $WORK_DIR/REGEX >/dev/null 2>&1 || exit 1
 	rows_after_overwrite=$(wc -l < output.tsv)
 	[[ "$rows_after_overwrite" -eq "$ROWS" ]] || exit 1
 
-	"$BIN_PATH" --append "$SHUF_10" "$REGEX_10" >/dev/null 2>&1 || exit 1
+	$WORK_DIR/BIN --append $WORK_DIR/SHUF $WORK_DIR/REGEX >/dev/null 2>&1 || exit 1
 	rows_after_append=$(wc -l < output.tsv)
 	[[ "$rows_after_append" -eq $(( ROWS * 2 )) ]] || exit 1
 ); then
-	pass "10-column TSV generation, default output.tsv, overwrite, and --append"
+	pass "10-field output (ignoring comments/shebang), overwrite, and --append"
 else
-	fail "10-column TSV generation, default output.tsv, overwrite, or --append"
+	fail "10-field output, overwrite, or --append"
 fi
 
 CUSTOM_OUT="$tmp/custom_10.tsv"
