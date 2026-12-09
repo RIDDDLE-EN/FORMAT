@@ -225,7 +225,7 @@ process() {
 
 	: > "$tmp/output"
 	local first=1
-	for file in "$tmp"/field_*; do
+	for file in $(printf "%s\n" "$tmp"/field_* | sort -V); do
 		[[ -e "$file" ]] || continue
 		if [[ "$first" -eq 1 ]]; then
 			cp "$file" "$tmp/output"
