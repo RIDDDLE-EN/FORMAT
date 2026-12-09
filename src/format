@@ -164,8 +164,24 @@ mismatch() {
 print_colored_stdout() {
 	local palette=("$CYAN" "$GREEN" "$YELLOW" "$MAGENTA")
 	local line_no=0
-	local  idx col c_start
+	local line idx col c_start pad_len
+	local -a rows_data=() col_widths=()
+	
 	while IFS= read -r line; do
+		rows_data+=("$line")
+		idx=0
+		while IFS= read -r -d $'\t' col; do
+			local display_col="$col"
+			[[ -z "$display_col" ]] && display_col="."
+			local len="${#display_col}"
+			if [[ -z "${col_widths[$idx]:-}" ]] ||  (( len > col_widths[idx] )); then
+				col_widths[$idx]="$len"
+			fi
+			(( idx++ ))
+		done < <(printf "%s\t" "$line")
+	done < "$tmp/output"
+
+	for line in "${rows_data[@]}"; do
 		(( line_no++ ))
 		if (( COLORED == 1 )); then
 			printf "%s%6d%s\t" "$DIM" "$line_no" "$RESET"
@@ -176,20 +192,34 @@ print_colored_stdout() {
 		idx=0
 		while IFS= read -r -d $'\t' col; do
 			if (( idx > 0 )); then
-				printf "\t"
+				printf " "
 			fi
-			if [[ -z "$col" ]] && (( COLORED == 1 )); then
-				printf "%s.%s" "$DIM" "$RESET"
-			elif (( COLORED == 1 )); then
-				c_start="${palette[$(( idx % 4 ))]}"
-				printf "%s%s%s" "$c_start" "$col" "$RESET"
+
+			local display_col="$col"
+			local is_empty=0
+			if [[ -z "$display_col" ]]; then
+				display_col="."
+				is_empty=1
+			fi
+
+			pad_len=$(( col_widths[idx] - ${#display_col} ))
+			(( pad_len < 0 )) && pad_len=0
+
+			if (( COLORED == 1 )); then
+				if (( is_empty == 1 )); then
+					printf "%s%s%s%*s" "$DIM" "$display_col" "$RESET" "$pad_len" ""
+				else
+					c_start="${palette[$(( idx % 4 ))]}"
+					printf "%s%s%s%*s" "$c_start" "$display_col" "$RESET" "$pad_len" ""
+				fi
 			else
-				printf "%s" "$col"
+				printf "%s%*s" "$display_col" "$pad_len" ""
 			fi
+
 			(( idx++ ))
 		done < <(printf "%s\t" "$line")
 		printf "\n"
-	done < "$tmp/output"
+	done
 }
 
 output() {
