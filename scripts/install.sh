@@ -1,149 +1,147 @@
 #!/usr/bin/env bash
 
-if [[ $EUID -ne 0 ]]; then
-	command -v sudo  >/dev/null || { 
-		printf "Run as root or install sudo.\n" >&2 
-		exit 1
-	}
-	SUDO=sudo
-else
-	SUDO=""
-fi
+print_usage() {
+	printf "USAGE: ./install.sh <version> (e.g ./install.sh v1.2.3)\n" >&2
+	exit 1
+}
+
+die() {
+	printf "%s" "$1" >&2
+	exit 1
+}
+
+parse() {
+	local VERSION_RE='[0-9]+\.[0-9]+\.[0-9]+([.+~-][0-9A-Za-z.]+)?$'
+	ROOT=$(find_project_root)
+	if [[ "$#" -ne 1 ]]; then
+		print_usage
+	fi
+
+	VERSION=${1#v}
+	[[ $VERSION =~ ^$VERSION_RE ]] || die "Bad version '$VERSION'"
+}
 
 find_project_root() {
 	local dir
 	dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 	while [[ "$dir" != "/" ]]; do
-		if [[ -d "$dir/src" ]]; then 
+		if [[ -d "$dir/src" ]] && [[ -d "$dir/tests" ]]; then
 			printf "%s\n" "$dir"
 			return 0
 		fi
 		dir=$(dirname -- "$dir")
 	done
-
+	
 	return 1
 }
 
-install_vim_plugin() {
-	local VIM_SITE=/usr/share/vim/vimfiles
-
-	if [[ -d "$WD/vim" ]]; then
-		$SUDO mkdir -p "$VIM_SITE/{ftdetect,syntax,ftplugin}"
-		[[ -d "$WD/vim/ftdetect" ]] && $SUDO install -m 644 "$WD"/vim/ftdetect/* "$VIM_SITE/ftdetect/"
-		[[ -d "$WD/vim/syntax" ]] && $SUDO install -m 644 "$WD"/vim/syntax/* "$VIM_SITE/syntax/"
-		[[ -d "$WD/vim/ftplugin" ]] && $SUDO install -m 644 "$WD"/vim/ftplugin/* "$VIM_SITE/ftplugin/"
-	fi
+find_files() {
+	SRC_PATH=$ROOT/src/format
+	SRC_NAME=$(basename "$SRC_PATH")
+	VIM_FTDETECT=$ROOT/vim/ftdetect
+	VIM_SYNTAX=$ROOT/vim/syntax
+	VIM_FTPLUGIN=$ROOT/vim/plugin
+	MAN_PATH=$ROOT/man/format.1
+	TESTS_PATH=$ROOT/tests/test_format.sh
 }
 
-WD=$(locate --regex '/FORMAT$' 2>/dev/null | head -n 1 )
-
-if [[ -z "${WD:-}" ]] || [[ ! -d "$WD/src" ]]; then
-	WD=$(find_project_root) || {
-		printf "Could not locate FORMAT project directory.\n" >&2
-		exit 1
-	}
-fi
-
-print_usage() {
-	printf "USAGE: ./install.sh [<src-file>] <version> (e.g ./install.sh %s v1.2.3)\n" "$SRC" >&2
-	exit 1
-}
-
-if [[ "$#" -eq 0 ]]; then
-	print_usage
-elif [[ "$#" -eq 1 ]]; then
-	for file in "$WD"/src/*; do
-		[[ -e "$file" ]] || continue
-		if file -b "$file" | grep "Bourne-Again shell script|shell script"; then
-			SRC=$file
-			break
+exec_and_not_empty() {
+	for file in "$@"; do
+		if [[ -x "$file" ]] && file -b "$file" | grep "empty"; then
+			die "The file provided is either (doesn't exist, is not an executable or is empty)"
 		fi
 	done
-	[[ -n "$SRC" ]] || {
-		printf "No source script found in '%s/src' .\n" "$WD" >&2
-		exit 1
-	}
-	VERSION=${1#v}
-else
-	SRC=$1
-	VERSION=${2#v}
-fi
-
-[[ -e "$SRC" ]] || {
-	printf "File (%s) does not exist.\n" "$SRC" >&2
-	exit 1
 }
 
-#[[ -x "$SRC" ]] || { printf "File(%s) provided does not exist or is not an executable\n" "$SRC"; exit 1; }
+shell_check() {
+	if ! command -v shc >/dev/null; then
+		printf "shc is needed but is not installed on this system\n"
+		read -r -p "Do you want to install shc? (yes/no) > "
 
-SRC_NAME=$(basename "$SRC")
-SRC_PATH="$WD/src/$SRC_NAME"
-[[ -e "$SRC_PATH" ]] || SRC_PATH="$SRC"
+		if [[ "${REPLY^^}" =~ ^(Y|YES)$ ]]; then
+			command -v apt-get >/dev/null || die "This installer needs apt (Debian , Ubuntu, Raspberry Pi OS, Kali, ...).\n" >&2
 
-VERSION_RE='[0-9]+\.[0-9]+\.[0-9]+([.+~-][0-9A-Za-z.]+)?$'
-[[ $VERSION =~ ^$VERSION_RE ]] || { 
-	printf "bad version '%s'\n" "$VERSION" >&2
-	exit 1 
+			if $SUDO apt-get update -qq &>/dev/null && 
+				$SUDO apt-get install -y -qq shc &>/dev/null; then
+				die "Error during installation. EXITING...\n" >&2
+			fi
+		else
+			printf "Not installing shc\nNot installing %s.\n" "$SRC_NAME"
+			exit 0
+		fi
+	fi
 }
 
-tmp=$(mktemp -d)
-trap 'rm -rf $tmp' EXIT
+test_binary() {
+	printf "Testing %s Binary\n" "$SRC_NAME"
 
-BIN=/usr/bin
-COMPLETION=/usr/share/bash-completion/completions
+	if "$WI_TEST" "$WI_SRC" >/dev/null; then
+		printf "PASSED ALL THE TESTS\n"
+	else
+		die "FIX THIS FIRST\n"
+	fi
+}
+	
 
-if ! command -v shc >/dev/null; then
-	printf "shc is needed but is not installed on this system\n"
-	read -r -p "Do you want to install shc? (yes/no) > "
+install_bin() {
+	BIN=/usr/bin
+	WORK_INSTALL_BIN="$tmp/install_bin"
+	mkdir -p "$WORK_INSTALL_BIN"
+	exec_and_not_empty "$SRC_PATH" "$TESTS_PATH"
 
-	if [[ "${REPLY^^}" =~ ^(Y|YES)$ ]]; then
-		command -v apt-get >/dev/null || { 
-			printf "This installer needs apt (Debian, Ubuntu, Raspberry Pi OS, Kali, ...).\n" >&2
+	files=("SRC" "TEST")
+	i=0
+	for file in "$SRC_PATH" "$TESTS_PATH"; do
+		work_file="$WORK_INSTALL_BIN"/"${files[i]}"
+		cat "$file" > "$work_file"
+		chmod 755 "$work_file"
+		exec_and_not_empty "$work_file"
+		(( i++ ))
+	done
+	WI_SRC="$WORK_INSTALL_BIN"/SRC
+	WI_TEST="$WORK_INSTALL_BIN"/TEST
+	WI_BIN="$WORK_INSTALL_BIN"/"${SRC_NAME}_$VERSION"
+
+	cd "$WORK_INSTALL_BIN" || die "cannot enter the working dir" 
+
+	shell_check
+
+	$SUDO shc -rf "$WI_SRC" -o "$WI_BIN" || die "Error when generating the binary"
+	test_binary
+
+	for file in "$WI_BIN/${SRC_NAME}"*; do
+		if [[ -h $file ]]; then
+			echo "Removing $file"
+			$SUDO rm -rf "$file"
+		fi
+	done
+
+	$SUDO install -m 555 "$WI_BIN" "$BIN/${SRC_NAME}_$VERSION" || die "could not install the binary"
+	$SUDO ln -sf "$BIN/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}" || die "Could not create a symlink"
+	echo "DONE INSTALLING"
+	"$SRC_NAME" --help || die "Final command is not working"
+}
+
+MAIN() {
+	if [[ $EUID -ne 0 ]]; then
+		command -v sudo >/dev/null || {
+			print "Run as root or install sudo.\n" >&2
 			exit 1
 		}
-
-		$SUDO apt-get update -qq &>/dev/null &&
-			$SUDO apt-get install -y -qq shc &>/dev/null || {
-			printf "Error during installation. EXITING...\n" >&2
-			exit 1
-		}
-	else 
-		printf "Not installing shc\nNot installing %s.\n" "$SRC_NAME"
-		exit 0
+		SUDO=sudo
+	else
+		SUDO=""
 	fi
+
+	tmp=$(mktemp -d)
+	trap 'rm -rf $tmp' EXIT
+	
+	parse "$@"
+	find_files
+	install_bin
+}
+
+if [[ ${BASH_SOURCE[0]:-$0} == "$0" ]]; then
+	MAIN "$@"
 fi
-
-
-$SUDO shc -r -f "$SRC_PATH" -o "$tmp/${SRC_NAME}_$VERSION"
-TEST_PATH=./tests/test_format.sh
-printf "Testing %s Binary\n" "$SRC_NAME"
-
-if "$TEST_PATH" "$SRC_PATH" >/dev/null ; then 
-	printf "PASSED ALL THE TESTS\n"
-else
-	printf "FIX THIS FIRST\n"
-	exit 1
-fi
-
-for file in "$BIN/${SRC_NAME}"*; do
-	if [[ -h $file ]]; then 
-		echo "Removing $file" 
-		$SUDO rm "$file" 
-	fi
-done
-
-
-$SUDO install -m 555 "$tmp/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}_$VERSION"
-if [[ -d "$WD/completions" ]] && compgen -G "$WD/completions/*" >/dev/null; then
-	$SUDO mkdir -p "$COMPLETION/"
-	$SUDO install -m 644 "$WD"/completions/* "$COMPLETION/"
-	. "${COMPLETION}"/format.bash
-fi
-
-$SUDO ln -sf "$BIN/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}"
-
-install_vim_plugin
-printf "DONE INSTALLING\n\n"
-printf "%s --help:\n" "$SRC_NAME"
-"$SRC_NAME" --help
