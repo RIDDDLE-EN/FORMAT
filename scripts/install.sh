@@ -44,10 +44,12 @@ find_files() {
 	SRC_PATH=$ROOT/src/format
 	SRC_NAME=$(basename "$SRC_PATH")
 	VIM_PATH=$ROOT/vim
-	declare -a VIM_FILES=()
-	for vim_file in $(find "$VIM_PATH" -type f); do
+	VIM_FILES=()
+
+	while IFS= read -r -d '' vim_file; do
 		VIM_FILES+=("$vim_file")
-	done
+	done < <(find "$VIM_PATH" -type f -print0)
+
 	MAN_PATH=$ROOT/man/format.1
 	TESTS_PATH=$ROOT/tests/test_format.sh
 }
@@ -105,8 +107,21 @@ install_m() {
 
 install_bin() {
 	BIN=/usr/bin
+	VERSION_DIR=/usr/lib/format
+	check_path "$VERSION_DIR"
 	WORK_INSTALL_BIN="$tmp/install_bin"
 	mkdir -p "$WORK_INSTALL_BIN"
+
+	for file in "$BIN/${SRC_NAME}"*; do
+		filename=$(basename "$file")
+		if [[ -h $file ]]; then
+			echo "Removing $file"
+			$SUDO rm -rf "$file"
+		elif [[ "$file" =~ format_$VERSION_RE ]]; then
+			$SUDO mv "$file" "$VERSION_DIR/$filename"
+		fi
+	done
+
 	exec_and_not_empty "$SRC_PATH" "$TESTS_PATH"
 
 	files=("SRC" "TEST")
@@ -134,15 +149,8 @@ install_bin() {
 	$SUDO shc -rf "$WI_SRC" -o "$WI_BIN" || die "Error when generating the binary"
 	test_binary
 
-	for file in "$WI_BIN/${SRC_NAME}"*; do
-		if [[ -h $file ]]; then
-			echo "Removing $file"
-			$SUDO rm -rf "$file"
-		fi
-	done
-
-	install_m "$WI_BIN" "$BIN/${SRC_NAME}_$VERSION" "555"
-	$SUDO ln -sf "$BIN/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}" || die "Could not create a symlink"
+	install_m "$WI_BIN" "$VERSION_DIR/${SRC_NAME}_$VERSION" "555"
+	$SUDO ln -sf "$VERSION_DIR/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}" || die "Could not create a symlink"
 	echo "DONE INSTALLING THE %s BINARY" "$SRC_NAME"
 	"$SRC_NAME" --help || die "Final command is not working"
 }
@@ -170,7 +178,7 @@ install_man() {
 	check_path "$MAN_SITE"
 	sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$DATE/g" "$MAN_PATH" | $SUDO gzip -9n >"$MAN_SITE/format.1.gz" || die "Failed to install man_page"
 
-	printf "Done installing man_page for\n" "$SRC_NAME"
+	printf "Done installing man_page for %s\n" "$SRC_NAME"
 }
 
 MAIN() {
@@ -189,8 +197,8 @@ MAIN() {
 	
 	parse "$@"
 	find_files
-	install_vim
-	install_man
+	#install_vim
+	#install_man
 	install_bin
 }
 
