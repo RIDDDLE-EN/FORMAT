@@ -52,6 +52,7 @@ find_files() {
 
 	MAN_PATH=$ROOT/man/format.1
 	TESTS_PATH=$ROOT/tests/test_format.sh
+	COMPLETION_PATH=$ROOT/completions/format.bash
 }
 
 exec_and_not_empty() {
@@ -155,6 +156,16 @@ install_bin() {
 	"$SRC_NAME" --help || die "Final command is not working"
 }
 
+install_completions() {
+	COMPLETION_SITE=/usr/share/bash-completion/completions
+	check_path "$COMPLETION_SITE"
+	COMPLETION="$COMPLETION_SITE/$SRC_NAME"
+	exec_and_not_empty "$COMPLETION_PATH"
+	install_m "$COMPLETION_PATH" "$COMPLETION"
+	. "$COMPLETION"
+	printf "DONE INSTALLING COMPLETIONS FOR %s\n" "$SRC_NAME"
+}
+
 install_vim() {
 	local VIM_SITE=/usr/share/vim/vimfiles
 	check_path "$VIM_PATH" "$VIM_SITE"
@@ -170,7 +181,7 @@ install_vim() {
 		install_m "$vim_file" "$site"
 		(( site_idx++ ))
 	done
-	printf "Done installing vim_plugin for .re/ env format files\n"
+	printf "DONE INSTALLING VIM PLUGIN FOR .re or env format files\n"
 }
 
 install_man() {
@@ -178,7 +189,7 @@ install_man() {
 	check_path "$MAN_SITE"
 	sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$DATE/g" "$MAN_PATH" | $SUDO gzip -9n >"$MAN_SITE/format.1.gz" || die "Failed to install man_page"
 
-	printf "Done installing man_page for %s\n" "$SRC_NAME"
+	printf "DONE INSTALLING MANPAGE FOR %s\n" "$SRC_NAME"
 }
 
 MAIN() {
@@ -195,11 +206,7 @@ MAIN() {
 	tmp=$(mktemp -d)
 	trap 'rm -rf $tmp' EXIT
 	
-	parse "$@"
-	find_files
-	#install_vim
-	#install_man
-	install_bin
+	parse "$@" && find_files && install_vim && install_man && install_completions && install_bin
 }
 
 if [[ ${BASH_SOURCE[0]:-$0} == "$0" ]]; then
