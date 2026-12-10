@@ -23,21 +23,24 @@ Suppress \fICOLORED\fR output.
 .TP
 \fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
 Set the \fIOUTPUT\fR file. If File is \fI1\fR, print to stdout (default: \fIoutput.tsv\fR).
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Output the \fIVERSION\fR of the program
 .SH EXAMPLES
 .TP
 Output to stdout:
-format --output=1 input.txt regex.re
+\fIformat --output=1 input.txt regex.re\fR
 .TP
 Append to output file:
-format -ao out.tsv input.txt regex.re
+\fIformat -ao out.tsv input.txt regex.re\fR
 .TP
 Ignore mismatch:
-format -i input.mismatch.txt regex.re
+\fIformat -i input.mismatch.txt regex.re\fR
 .TP
 Suppress colors:
-format -Ch
+\fIformat -Ch\fR
 .SH EXIT STATUS
-0 on success, 1 on any error (message on stderr)
+\fI0\fR on success, \fB1\fR on any error (message on stderr)
 .SH AUTHOR
 Nyang'ada Stone Bradley <\fIridddle5050@gmail.com\fR>
 .SH SEE ALSO

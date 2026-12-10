@@ -13,7 +13,8 @@ usage() {
 		"$YELLOW" "$RESET" "$BOLD" "$RESET"
 	printf "  %s-C, --nocolor%s		Suppress %sCOLORED%s output.\n"\
 		"$YELLOW" "$RESET" "$BOLD" "$RESET"
-	printf "  %s-a, --append%s		%sAPPEND%s output to the output file (default: overwrites).\n"\
+	printf "  %s-a, --append%s		%sAPPEND%s output to the output file (default: overwrites).\n" "$YELLOW" "$RESET" "$BOLD" "$RESET"
+	printf "  %s-V, --version%s		Output the %sVERSION%s.\n"\
 		"$YELLOW" "$RESET" "$BOLD" "$RESET"
 	printf "  %s-o, --output FILE%s	Set the %sOUTPUT%s file. If File is %s1%s, print to stdout (default: %soutput.tsv%s).\n\n"\
 		"$YELLOW" "$RESET" "$BOLD" "$RESET" "$CYAN" "$RESET" "$CYAN" "$RESET"
@@ -40,6 +41,7 @@ parse_flags() {
 	COLORED=1
 	APPEND=0
 	OUT=""
+	VERSION="@VERSION@"
 
 	for arg in "$@"; do
 		case "$arg" in
@@ -49,7 +51,7 @@ parse_flags() {
 	init_colors
 
 	local parsed
-	if ! parsed=$(getopt -o ihCao: -l help,ignore,nocolor,append,output: -n "format" -- "$@"); then
+	if ! parsed=$(getopt -o ihCaVo: -l help,ignore,nocolor,append,version,output: -n "format" -- "$@"); then
 		printf "%sSee 'format --help' for usage.%s\n" "$RED" "$RESET" >&2
 		exit 1
 	fi
@@ -61,6 +63,7 @@ parse_flags() {
 			-h|--help) 	usage 0 ;;
 			-C|--nocolor) 	COLORED=0; init_colors; shift ;;
 			-a|--append) 	APPEND=1; shift ;;
+			-V|--version)	printf "%s\n" "$VERSION"; exit 0; shift ;;
 			-o|--output) 	OUT=$2; shift 2 ;;
 			--) shift; break ;;
 			*) 

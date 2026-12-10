@@ -19,6 +19,10 @@ parse() {
 
 	VERSION=${1#v}
 	[[ $VERSION =~ ^$VERSION_RE ]] || die "Bad version '$VERSION'"
+
+	EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null | date +%s)}
+	export SOURCE_DATE_EPOCH=$EPOCH
+	DATE=$(date -u -d "@$EPOCH" '+%B %Y')
 }
 
 find_project_root() {
@@ -39,18 +43,26 @@ find_project_root() {
 find_files() {
 	SRC_PATH=$ROOT/src/format
 	SRC_NAME=$(basename "$SRC_PATH")
-	VIM_FTDETECT=$ROOT/vim/ftdetect
-	VIM_SYNTAX=$ROOT/vim/syntax
-	VIM_FTPLUGIN=$ROOT/vim/plugin
+	VIM_PATH=$ROOT/vim
+	declare -a VIM_FILES=()
+	for vim_file in $(find "$VIM_PATH" -type f); do
+		VIM_FILES+=("$vim_file")
+	done
 	MAN_PATH=$ROOT/man/format.1
 	TESTS_PATH=$ROOT/tests/test_format.sh
 }
 
 exec_and_not_empty() {
 	for file in "$@"; do
-		if [[ -x "$file" ]] && file -b "$file" | grep "empty"; then
-			die "The file provided is either (doesn't exist, is not an executable or is empty)"
+		if [[ -a "$file" ]] && file -b "$file" | grep "empty" >/dev/null 2>&1; then
+			die "This file($file) is either (doesn't exist, is not an executable or is empty)"
 		fi
+	done
+}
+
+check_path() {
+	for d in "$@"; do
+		[[ -d "$d" ]] || mkdir -p "$d"
 	done
 }
 
@@ -82,7 +94,14 @@ test_binary() {
 		die "FIX THIS FIRST\n"
 	fi
 }
+
+install_m() {
+	from=$1
+	to=$2
+	perm=${3:-644}
 	
+	$SUDO install -m "$perm" "$from" "$to" || die "Could not install $from to $to"
+}
 
 install_bin() {
 	BIN=/usr/bin
@@ -94,18 +113,23 @@ install_bin() {
 	i=0
 	for file in "$SRC_PATH" "$TESTS_PATH"; do
 		work_file="$WORK_INSTALL_BIN"/"${files[i]}"
-		cat "$file" > "$work_file"
-		chmod 755 "$work_file"
+		install_m "$file" "$work_file" "755"
 		exec_and_not_empty "$work_file"
 		(( i++ ))
 	done
 	WI_SRC="$WORK_INSTALL_BIN"/SRC
+	sed -e "s/@VERSION@/$VERSION/g" "$WI_SRC" > "$tmp/WI_SRC.tmp"
+	install_m "$tmp/WI_SRC.tmp" "$WI_SRC" "755"
 	WI_TEST="$WORK_INSTALL_BIN"/TEST
 	WI_BIN="$WORK_INSTALL_BIN"/"${SRC_NAME}_$VERSION"
+
+	exec_and_not_empty "$WI_SRC" "$WI_TEST"
 
 	cd "$WORK_INSTALL_BIN" || die "cannot enter the working dir" 
 
 	shell_check
+
+	cat "$WI_SRC" > /home/ston/"WI_SRC"
 
 	$SUDO shc -rf "$WI_SRC" -o "$WI_BIN" || die "Error when generating the binary"
 	test_binary
@@ -117,10 +141,36 @@ install_bin() {
 		fi
 	done
 
-	$SUDO install -m 555 "$WI_BIN" "$BIN/${SRC_NAME}_$VERSION" || die "could not install the binary"
+	install_m "$WI_BIN" "$BIN/${SRC_NAME}_$VERSION" "555"
 	$SUDO ln -sf "$BIN/${SRC_NAME}_$VERSION" "$BIN/${SRC_NAME}" || die "Could not create a symlink"
-	echo "DONE INSTALLING"
+	echo "DONE INSTALLING THE %s BINARY" "$SRC_NAME"
 	"$SRC_NAME" --help || die "Final command is not working"
+}
+
+install_vim() {
+	local VIM_SITE=/usr/share/vim/vimfiles
+	check_path "$VIM_PATH" "$VIM_SITE"
+	for file in $(locate "$VIM_SITE" --regex '\/(format)?re\.vim$' 2>/dev/null); do
+		echo "Removing: $file"
+		$SUDO rm -rf "$file"
+	done
+	VIM_SITE_D=("$VIM_SITE/ftdetect" "$VIM_SITE/syntax" "$VIM_SITE/ftplugin")
+	site_idx=0
+	for vim_file in "${VIM_FILES[@]}"; do
+		site="${VIM_SITE_D[$site_idx]}"
+		$SUDO mkdir -p "$site"
+		install_m "$vim_file" "$site"
+		(( site_idx++ ))
+	done
+	printf "Done installing vim_plugin for .re/ env format files\n"
+}
+
+install_man() {
+	local MAN_SITE=/usr/share/man/man1
+	check_path "$MAN_SITE"
+	sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$DATE/g" "$MAN_PATH" | $SUDO gzip -9n >"$MAN_SITE/format.1.gz" || die "Failed to install man_page"
+
+	printf "Done installing man_page for\n" "$SRC_NAME"
 }
 
 MAIN() {
@@ -139,6 +189,8 @@ MAIN() {
 	
 	parse "$@"
 	find_files
+	install_vim
+	install_man
 	install_bin
 }
 
