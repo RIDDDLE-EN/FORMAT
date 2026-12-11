@@ -16,7 +16,7 @@ syntax match formatrePosixClass /\[:\(alnum\}alpha\|ascii\|blank\|cntr\|digit\|g
 syntax match formatBadPosix /\[:[^]]*:\]/ contained
 syntax region formatBracketGroup matchgroup=formatreBracketDelim start=/\\\@<!\[\^\?/ skip=/\\\]/ end=/\]/ contains=formatrePosixClass,formatreBadPosix,formatreCharRange,formatreEscape,keepend
 syntax match formatreCharRange /[a-zA-Z0-9]-[a-zA-Z0-9]/ contained
-syntax region formatreParenGroup matchgroup=formatreParentDelim start=/\\\@<!(/ skip=/\\)/ end=/)/ contains=formatreAnchor,formatreAlternation,formatreQuantifier,formatreEscape,formatreBackref,formatreBracketGroup,formatreParenGroup,formatreDot keepend
+syntax region formatreParenGroup matchgroup=formatreParenDelim start=/\\\@<!(/ skip=/\\)/ end=/)/ contains=formatreAnchor,formatreAlternation,formatreQuantifier,formatreEscape,formatreBackref,formatreBracketGroup,formatreParenGroup,formatreDot keepend
 syntax match formatreDot /\\\@<!\./
 
 highlight default link formatreShebang 		PreProc
