@@ -1,19 +1,3 @@
-_format_files_only() {
-	local cur="$1"
-	local match
-	local -a matches=()
-
-	while IFS= read -r match; do
-		if [[ -d "$match" ]]; then
-			matches+=("${match%/}/")
-		elif [[ -f "$match" ]]; then
-			matches+=("$match")
-		fi
-	done < <(compgen -f -- "$cur")
-
-	COMPREPLY=("${matches[@]}")
-}
-
 _format() {
 	local cur prev
 	cur="${COMP_WORDS[COMP_CWORD]}"
@@ -27,7 +11,7 @@ _format() {
 
 	case "$prev" in
 		-o|--output)
-			_format_files_only "$cur"
+			_filedir 
 			return 0
 			;;
 	esac
@@ -44,7 +28,7 @@ _format() {
 		return 0
 	fi
 	
-	_format_files_only "$cur"
+	_filedir 
 }
 
 complete -F _format format
