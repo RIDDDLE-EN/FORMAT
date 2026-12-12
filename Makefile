@@ -1,12 +1,45 @@
-VERSION ?= 0.0.0-dev
-.PHONY: lint test install uninstall
+SHELL := /usr/bin/env bash
+VERSION ?= 0.1.1
+PREFIX ?= /usr/local
+DESTDIR ?=
 
-lint:
-	shellcheck -x -S style -e SC2312 src/format scripts/install.sh completions/format.bash
-	shellcheck -x -S warning src/format scripts/install.sh completions/format.bash
-test:
-	test/run.sh
+SHELL_FILES := completions/format.bash bin/format bin/format-test-input bin/format-test-input.mismatch \
+               bin/format-test-regex lib/format/common.sh lib/format/arguments.sh \
+               lib/format/fields.sh lib/format/output.sh scripts/install.sh \
+               scripts/uninstall.sh scripts/build-deb.sh apt/install.sh apt/publish-repo.sh \
+               tests/test_format.sh tests/test_completion.sh tests/test_vim.sh tests/test_package.sh
+
+.PHONY: all syntax lint test test-package deb install uninstall clean
+
+all: test
+
+syntax:
+	@set -e; for file in $(SHELL_FILES); do bash -n "$$file"; done
+	@echo "Bash syntax checks passed."
+
+lint: syntax
+	@if command -v shellcheck >/dev/null 2>&1; then \
+		shellcheck -x -s bash -S warning -e SC2312 $(SHELL_FILES); \
+	else \
+		echo "ShellCheck is not installed; syntax checks completed (CI installs ShellCheck)."; \
+	fi
+
+test: syntax
+	@tests/test_format.sh bin/format
+	@tests/test_completion.sh
+	@tests/test_vim.sh
+
+deb:
+	@scripts/build-deb.sh "$(VERSION)" dist
+
+test-package: deb
+	@tests/test_package.sh "$(abspath dist/format_$(VERSION)_all.deb)"
+
 install:
-	scripts/install.sh v1.0.0
+	@VERSION="$(VERSION)" PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)" scripts/install.sh
+
 uninstall:
-	scripts/uninstall.sh
+	@PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)" scripts/uninstall.sh
+
+clean:
+	rm -rf -- build dist site

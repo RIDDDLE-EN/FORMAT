@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+for examples_dir in \
+    /usr/share/format/examples \
+    "$script_dir/../share/format/examples" \
+    "$script_dir/../share/examples" \
+    "$script_dir/../../../share/format/examples"; do
+    if [[ -r $examples_dir/input-file.mismatch ]]; then
+        printf '%s\n' "$examples_dir/input-file.mismatch"
+        exit 0
+    fi
+done
+printf 'format-test: example file not found: input-file.mismatch\n' >&2
+exit 1
