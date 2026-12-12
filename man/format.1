@@ -1,48 +1,88 @@
 .TH FORMAT 1  "@DATE@" "format @VERSION@" "User Commands"
 .SH NAME
-format \- Format disorganized files.
+format \- Arrange mixed text files into regex-defined fields
 .SH SYNOPSIS
 .B format
 [\fIOPTIONS\fR [\fIOUTPUT-FILE\fR]\fR] \fIINPUT-FILE\fR \fIREGEX-FILE\fR
 .SH DESCRIPTION
 .B format
-Is a text manipulating command used to extract fields from a jumbled file and outputs them in field order according to the regex provided.
-.SH FLAGS
+Extracts lines from an input file using one extended regular expression per field. Each expression is evaluated independently; matching lines retain their original order. The resulting fields are displayed as aligned columns, or serially as one tab-separated line per field.
+.PP
+Blank lines and comment lines in the regex file are ignored. A shebang at the beginning of the regex file is treated as a comment. A field can be named with the syntax \fIname: REGULAR-EXPRESSION\fR, or with \fIname:\fR followed by a more-indented line containing the expression. Spaces or tabs may follow the colon. Field names must be unique; unnamed expressions are labeled \fIfield_1\fR, \fIfield_2\fR, and so on.
+.SH OPTIONS
 .TP
-\fB\-i\fR, \fB\-\-ignore\fR
-\fIIGNORE\fR text field mismatch (default: requires equal field counts).
+.BR -h , --help
+Display help and exit.
 .TP
-\fB\-h\fR, \fB\-\-help\fR
-\fIHELP\fR: display help message.
+.BR -V , --version
+Display the installed version.
 .TP
-\fB\-C\fR, \fB\-\-nocolor\fR
-Suppress \fICOLORED\fR output.
+.BR -i , --ignore
+Allow fields to contain different numbers of lines. Missing cells are padded by paste. Also permits a field with no matches, with a warning.
 .TP
-\fB\-a\fR, \fB\-\-append\fR
-\fIAPPEND\fR output to the output file (default: overwrites).
+.BR -C , --nocolor
+Suppress ANSI colors in stdout mode.
 .TP
-\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
-Set the \fIOUTPUT\fR file. If File is \fI1\fR, print to stdout (default: \fIoutput.tsv\fR).
+.BR -o , --output "=" FILE
+Set the output file. The default is \fIoutput.tsv\fR. Use \fB1\fR to write to stdout.
 .TP
-\fB\-V\fR, \fB\-\-version\fR
-Output the \fIVERSION\fR of the program
+.BR -f , --fields "[=PATTERN]"
+Also write each extracted field to a separate file. Without a pattern, declared fields names are used as filenames; unnamed expressions use \fIfield_1\fR, \fIfield_2\fR, and so on. A supplied pattern must contain exactly one integer conversion such as \fB%d\fR or \fB%04d\fR.
+.TP
+.BR -s , --serial
+Write each field on its own line, joining that field's value with tabs, similar to \fBpaste -s\fR.
+.TP
+.BR -S , --show-fields
+Show field names as headers. Unnamed fields are labeled \fIfield_1\fR, \fIfield_2\fR, and so on.
 .SH EXAMPLES
-.TP
-Output to stdout:
-\fIformat --output=1 input.txt regex.re\fR
-.TP
-Append to output file:
-\fIformat -ao out.tsv input.txt regex.re\fR
-.TP
-Ignore mismatch:
-\fIformat -i input.mismatch.txt regex.re\fR
-.TP
-Suppress colors:
-\fIformat -Ch\fR
+.PP
+A regex file:
+.nf
+\fI#!/usr/bin/env format
+distro: ^(Debian|Fedora|Ubuntu)$
+version: ^[0-9]+(\\.[0-9]+)?$
+date: ^[0-9]{4}=[0-9]{2}-[0-9]{2}$\fR
+.fi
+.PP
+Display a named table:
+.nf
+.I format --show-fields --output=1 input-file regex-file
+.fi
+.PP
+write each field to a separate zero-padded file:
+.nf
+.I format --fields=field_%04d.txt input-file regex-file
+.fi
+.PP
+Append an output table and tolerate uneven fields:
+.nf
+.I format --ignore --append --output=output.tsv input-file.mismatch regex-file
+.fi
+.PP
+Print each field as a separate tab-separated row:
+.nf
+.I format --serial --show-fields --output=1 input-file regex-file
+.fi
 .SH EXIT STATUS
-\fI0\fR on success, \fB1\fR on any error (message on stderr)
+.TP
+.B 0
+Successful processing.
+.TP
+.B 1
+Invalid arguments, unreadable files, invalid regular expressions, fields with no matches, or unequal field counts without \fB--ignore\fR.
+.SH FILES
+.TP
+.I /usr/share/format/examples/
+Installed example input and regex files. The \fBformat-test-input\fR, \fBformat-test-input.mismatch\fR, and \fBformat-test-regex\fR commands print their full paths.
+.TP
+.I /usr/share/bash-completions/completions/format
+Bash completion definitions.
+.TP
+.I /usr/share/vim/vimfiles/
+Vim filetype detection, options, and regex sytanx highlighting.
 .SH AUTHOR
 Nyang'ada Stone Bradley <\fIridddle5050@gmail.com\fR>
 .SH SEE ALSO
-.BR paste (1)
-.BR grep (1)
+.BR paste (1),
+.BR grep (1),
+.BR bash (1)
