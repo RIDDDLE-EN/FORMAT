@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+set -o pipefail
+
+resolve_script_path() {
+    local source=${BASH_SOURCE[0]}
+    while [[ -L "$source" ]]; do
+        local directory
+        directory=$(cd -P -- "$(dirname -- "$source")" && pwd)
+        source=$(readlink -- "$source")
+        [[ $source != /* ]] && source=$directory/$source
+    done
+    printf '%s\n' "$source"
+}
+
+SCRIPT_PATH=$(resolve_script_path)
+FORMAT_ROOT=$(cd -P -- "$(dirname -- "$SCRIPT_PATH")/.." && pwd)
+FORMAT_LIB_DIR=${FORMAT_LIB_DIR:-$FORMAT_ROOT/lib/format}
+
+for module in common arguments fields output; do
+    module_path=$FORMAT_LIB_DIR/$module.sh
+    if [[ ! -r $module_path ]]; then
+        printf 'format: required module not found: %s\n' "$module_path" >&2
+        exit 1
+    fi
+    source "$module_path"
+done
+
+format_main "$@"

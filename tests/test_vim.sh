@@ -10,8 +10,8 @@ cat > "$TMP/regex-no-extension" <<'REGEX'
 #!/usr/bin/env format
 ^[A-Z]+$
 ^[A-z]+$
-^[[:alpha:]]+$
-^[[:aphla:]]+$
+^[[:alpha:]]+$ 
+^[[:aplha:]]+$
 REGEX
 
 cat > "$TMP/direct-shebang" <<'REGEX'
@@ -25,12 +25,12 @@ REGEX
 
 cat > "$TMP/named.re" <<'REGEX'
 #!/usr/bin/env format
-date: 	^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+date:	^[0-9]{4}-[0-9]{2}-[0-9]{2}$
 name:
-	^[[:alpha:]]+$
-duplicate: &first$
+    ^[[:alpha:]]+$
+duplicate: ^first$
 duplicate:
-	^second$
+    ^second$
 REGEX
 
 cat > "$TMP/check.vim" <<VIM
@@ -40,32 +40,31 @@ set rtp^=$ROOT/vim
 filetype plugin on
 syntax on
 function! GroupAt(line, column)
-	retrun synIDattr(synID(a:line, a:column, 1), 'name')
+    return synIDattr(synID(a:line, a:column, 1), 'name')
 endfunction
 function! DuplicateLines()
-	let l:lines = []
-	for l:match in getmatches()
-		if l:match.group ==# 'formatreDuplicateName'
-			for l:key in ['pos1', 'pos2', 'pos3', 'pos4', 'pos5', 'pos6', 'pos7', 'pos8']
-				if has_key(l:match, l:key) && !empty(l:match[l:key])
-					call add(l:lines, string(l:match[l:key][0]))
-				endif
-			endfor
-		endif
-	endfor
-	return join(sort(l:lines, 'n'), ',')
+    let l:lines = []
+    for l:match in getmatches()
+        if l:match.group ==# 'formatreDuplicateName'
+            for l:key in ['pos1', 'pos2', 'pos3', 'pos4', 'pos5', 'pos6', 'pos7', 'pos8']
+                if has_key(l:match, l:key) && !empty(l:match[l:key])
+                    call add(l:lines, string(l:match[l:key][0]))
+                endif
+            endfor
+        endif
+    endfor
+    return join(sort(l:lines, 'n'), ',')
 endfunction
-
 edit $TMP/regex-no-extension
 syntax sync fromstart
 let results = [
-	\ &filetype,
-	\ GroupAt(1, 1),
-	\ GroupAt(2, 4),
-	\ GroupAt(3, 4),
-	\ GroupAt(4, 6),
-	\ GroupAt(5, 6),
-	\ ]
+    \\ &filetype,
+    \\ GroupAt(1, 1),
+    \\ GroupAt(2, 4),
+    \\ GroupAt(3, 4),
+    \\ GroupAt(4, 6),
+    \\ GroupAt(5, 6)
+    \\ ]
 edit $TMP/direct-shebang
 call add(results, &filetype)
 edit $TMP/regex.re
@@ -103,4 +102,4 @@ mapfile -t results < "$TMP/results"
 [[ ${results[13]} == '5,6' ]]
 [[ -z ${results[14]} ]]
 
-printf '[PASS] Vim detects .re, env/direct format shebangs and validates regex ranges/POSIX classes\n'
+printf '[PASS] Vim detects regex files, highlights field names/patterns, flags duplicate names, and updates after edits\n'

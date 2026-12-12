@@ -1,236 +1,245 @@
 #!/usr/bin/env bash
-set -u
+
+set -uo pipefail
 
 usage() {
-	cat >&2 <<'EOF'
-USAGE: ./tests/test_format.sh <path-to-binary>
-Example:
-	shc -r -f src/format -o /tmp/format_test
-	./tests/test_format.sh /tmp/format_test
-EOF
-	exit 1
+    printf 'Usage: %s PATH-TO-FORMAT-BINARY\n' "$0" >&2
+    exit 2
 }
 
-BIN_PATH="${1:-}"
-
-[[ -z "$BIN_PATH" ]] && usage
-
-if [[ ! -x "$BIN_PATH" ]]; then
-	printf "Error: '%s' does not exist or not executable.\n" "$BIN_PATH" >&2
-	exit 1
-fi
-
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+[[ $# -eq 1 ]] || usage
+BIN=$(cd -P -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")
+[[ -x $BIN ]] || { printf 'Not executable: %s\n' "$BIN" >&2; exit 2; }
+ROOT=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+INPUT=$ROOT/share/examples/input-file
+MISMATCH_INPUT=$ROOT/share/examples/input-file.mismatch
+REGEX=$ROOT/share/examples/regex-file
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/format-tests.XXXXXXXX") || exit 2
+trap 'rm -rf -- "$TMP"' EXIT
 
 PASS=0
 FAIL=0
 
 pass() {
-	printf "[PASS] %s\n" "$1"
-	(( PASS++ ))
+    PASS=$((PASS + 1))
+    printf '[PASS] %s\n' "$1"
 }
 
 fail() {
-	printf "[FAIL] %s\n" "$1" >&2
-	(( FAIL++ ))
+    FAIL=$((FAIL + 1))
+    printf '[FAIL] %s\n' "$1" >&2
 }
 
-
-REGEX_10="$tmp/ten_fields.re"
-cat > "$REGEX_10" <<'EOF'
-#!/usr/bin/format
-# comment and shebangs should be skipped
-^TAG_[A-Z]{3}_[0-9]{2}$
-^IP:[0-9]{1,3}(\.[0-9]{1,3}){3}$
-^HEX:[0-9A-F]{6}$
-^UID:sr[0-9]{2}-[0-9]{4}$
-^DT:2026-[0-9]{2}-[0-9]{2}$
-^TM:[0-9]{2}:[0-9]{2}:[0-9]{2}$
-^VAL:[0-9]{2}\.[0-9]{2}$
-^PRT:[1-9][0-9]{3,4}$
-^STS:(OK|WARN|ERR|IDLE)$
-^ZN:Z[0-9]{2}$
-EOF
-
-
-ROWS=12
-GOOD_10="$tmp/good_10.txt"
-: > "$GOOD_10"
-
-for (( r = 1; r <= ROWS; r++ )); do
-	printf "TAG_ABC_%02d\n" "$(( (r * 7) % 99 + 1 ))" >> "$GOOD_10"
-	printf "IP:192.168.1.%d\n" "$(( (r * 11) % 240 + 10 ))" >> "$GOOD_10"
-	printf "HEX:%06X\n" "$(( r * 105432 + 1671680 ))" >> "$GOOD_10"
-	printf "UID:sr%02d-%04d\n" "$(( (97 + (r % 26)) % 100 ))" "$(( r * 317 % 9000 + 1000 ))" >> "$GOOD_10"
-	printf "DT:2026-%02d-%02d\n" "$(( (r % 12) + 1 ))" "$(( (r % 28) + 1 ))">> "$GOOD_10"
-	printf "TM:%02d:%02d:%02d\n" "$(( (r * 3) % 24 ))" "$(( (r * 5) % 60 ))" "$(( (r * 9) % 60 ))" >> "$GOOD_10"
-	printf "VAL:%02d.%02d\n" "$(( (r * 13) % 90 + 10 ))" "$(( (r * 44) % 67 ))" >> "$GOOD_10"
-	printf "PRT:%d\n" "$(( 1024 + r * 250 ))" >> "$GOOD_10"
-
-	case $(( r % 4 )) in
-		0) printf "STS:OK\n" >> "$GOOD_10" ;;
-		1) printf "STS:WARN\n" >> "$GOOD_10" ;;
-		2) printf "STS:ERR\n" >> "$GOOD_10" ;;
-		3) printf "STS:IDLE\n" >> "$GOOD_10" ;;
-	esac
-	printf "ZN:Z%02d\n" "$(( (r % 9) + 1 ))" >> "$GOOD_10"
-done
-
-while IFS= read -r re; do
-	[[ -z "${re//[[:space:]]/}" || "$re" =~ ^[[:space:]]*# ]] && continue
-	cnt=$(grep -Ec "$re" "$GOOD_10")
-	if [[ "$cnt" -ne "$ROWS" ]]; then
-		fail "Generator mismatch for '$re': expected $ROWS, got $cnt"
-	fi
-done < "$REGEX_10"
-
-SHUF_10="$tmp/shuffled_10.txt"
-shuf "$GOOD_10" > "$SHUF_10"
-
-make_mismatch_file() {
-	local out_file="$1"
-	shift
-	cp "$SHUF_10" "$out_file"
-	
-	for field_idx in "$@"; do
-		case "$field_idx" in
-			1) printf "TAG_ZZZ_99\n" >> "$out_file" ;;
-			2) printf "IP:10.10.10.99\n" >> "$out_file" ;;
-			3) printf "HEX:FFFFFF\n" >> "$out_file" ;;
-			4) printf "UID:zz55-9999\n" >> "$out_file" ;;
-			5) printf "DT:2026-12-31\n" >> "$out_file" ;;
-			6) printf "TM:23:59:59\n" >> "$out_file" ;;
-			7) printf "VAL:99.99\n" >> "$out_file" ;;
-			8) printf "PRT:65535\n" >> "$out_file" ;;
-			9) printf "STS:OK\n" >> "$out_file" ;;
-			10) printf "ZN:Z99\n" >> "$out_file" ;;
-		esac
-	done
+assert_success() {
+    local description=$1
+    shift
+    if "$@"; then pass "$description"; else fail "$description"; fi
 }
 
-if "$BIN_PATH" --help 2>&1 | grep -q "USAGE:" && "$BIN_PATH" -h 2>&1 | grep -q "USAGE:"; then
-	pass "Help flags (-h and --help)"
+assert_failure() {
+    local description=$1
+    shift
+    if "$@" >/dev/null 2>&1; then fail "$description"; else pass "$description"; fi
+}
+
+assert_contains() {
+    local description=$1 expected=$2 actual=$3
+    if [[ $actual == *"$expected"* ]]; then pass "$description"; else fail "$description"; fi
+}
+
+assert_not_contains() {
+    local description=$1 forbidden=$2 actual=$3
+    if [[ $actual != *"$forbidden"* ]]; then pass "$description"; else fail "$description"; fi
+}
+
+assert_success 'help exits successfully' "$BIN" --help
+assert_contains 'help documents --fields' '--fields' "$("$BIN" --help 2>&1)"
+assert_success 'version exits successfully' "$BIN" --version
+assert_failure 'no positional arguments are rejected' "$BIN"
+assert_failure 'one positional argument is rejected' "$BIN" "$INPUT"
+assert_failure 'extra positional arguments are rejected' "$BIN" "$INPUT" "$REGEX" extra
+assert_failure 'unknown options are rejected' "$BIN" --unknown "$INPUT" "$REGEX"
+assert_success 'short option bundles are accepted' "$BIN" -CS --output="$TMP/bundle.tsv" "$INPUT" "$REGEX"
+
+EMPTY_RE=$TMP/empty.re
+: > "$EMPTY_RE"
+assert_failure 'empty regex files are rejected' "$BIN" "$INPUT" "$EMPTY_RE"
+
+LEGACY_INPUT=$ROOT/tests/distros/distros.txt
+LEGACY_MISMATCH=$ROOT/tests/distros/distros.mismatch
+LEGACY_REGEX=$ROOT/tests/distros/regex-file.re
+assert_success 'original distro fixture remains compatible' \
+    "$BIN" --nocolor --output "$TMP/legacy.tsv" "$LEGACY_INPUT" "$LEGACY_REGEX"
+assert_failure 'original distro mismatch fixture is correctly rejected' \
+    "$BIN" --nocolor --output "$TMP/legacy-mismatch.tsv" "$LEGACY_MISMATCH" "$LEGACY_REGEX"
+
+TABLE=$TMP/table.tsv
+assert_success 'named fields can be written to an output file' \
+    "$BIN" --show-fields --nocolor --output "$TABLE" "$INPUT" "$REGEX"
+assert_success 'output file is created' test -s "$TABLE"
+assert_contains 'header contains named fields' 'distro  version  date' "$(head -n 1 "$TABLE")"
+assert_contains 'first row has the expected match' 'Fedora' "$(sed -n '2p' "$TABLE")"
+assert_contains 'last row has the expected match' 'Ubuntu' "$(sed -n '4p' "$TABLE")"
+
+STDOUT=$($BIN --output=1 --show-fields --nocolor "$INPUT" "$REGEX" 2>&1)
+assert_contains 'stdout mode numbers the first data row from one' '     1  Fedora' "$STDOUT"
+assert_contains 'stdout mode displays the header' 'distro' "$STDOUT"
+assert_not_contains 'nocolor suppresses ANSI escapes' $'\033[' "$STDOUT"
+COLOR_STDOUT=$($BIN --output=1 "$INPUT" "$REGEX" 2>&1)
+assert_contains 'default stdout mode applies ANSI colors' $'\033[' "$COLOR_STDOUT"
+
+DEFAULT_DIR=$TMP/default-output
+mkdir -p "$DEFAULT_DIR"
+( cd "$DEFAULT_DIR" && "$BIN" --nocolor "$INPUT" "$REGEX" ) &&
+    [[ -s $DEFAULT_DIR/output.tsv ]] && pass 'default output.tsv is created in the current directory' ||
+    fail 'default output.tsv is created in the current directory'
+
+SERIAL=$($BIN --output=1 --serial --show-fields --nocolor "$INPUT" "$REGEX" 2>&1)
+assert_contains 'serial mode outputs distro values on one line' 'Fedora      Debian      Ubuntu' "$SERIAL"
+assert_contains 'serial mode outputs version values on one line' '40          24.04       12' "$SERIAL"
+assert_contains 'serial mode outputs field names as labels' 'version' "$SERIAL"
+
+APPEND=$TMP/append.tsv
+assert_success 'default output can be created' "$BIN" --nocolor --output "$APPEND" "$INPUT" "$REGEX"
+assert_success 'append option appends a second table' "$BIN" --append --nocolor --output "$APPEND" "$INPUT" "$REGEX"
+[[ $(wc -l < "$APPEND") -eq 6 ]] && pass 'append doubles the output row count' || fail 'append doubles the output row count'
+
+assert_failure 'uneven field counts are detected' "$BIN" --nocolor --output "$TMP/mismatch.tsv" "$MISMATCH_INPUT" "$REGEX"
+MISMATCH_ERR=$TMP/mismatch.err
+if ! "$BIN" --nocolor --output "$TMP/ignored.tsv" --ignore "$MISMATCH_INPUT" "$REGEX" 2>"$MISMATCH_ERR"; then
+    fail '--ignore permits uneven field counts'
 else
-	fail "Help flags (-h and --help)"
+    pass '--ignore permits uneven field counts'
 fi
 
-if ! "$BIN_PATH" >/dev/null 2>&1; then
-	pass "Exits non-zero when no arguments are supplied"
+NO_MATCH_RE=$TMP/no-match.re
+cat > "$NO_MATCH_RE" <<'REGEX'
+name: ^not-present-anywhere$
+distro: ^(Debian|Fedora|Ubuntu)$
+REGEX
+if "$BIN" --nocolor --output "$TMP/no-match.tsv" "$INPUT" "$NO_MATCH_RE" >"$TMP/no-match.out" 2>"$TMP/no-match.err"; then
+    fail 'a field with no matches fails by default'
 else
-	fail "Should exit non-zero when no arguments are supplied"
+    grep -q 'matched no input lines' "$TMP/no-match.err" && pass 'no-match fields produce an actionable error' || fail 'no-match fields produce an actionable error'
+fi
+if "$BIN" --ignore --nocolor --output "$TMP/no-match-ignored.tsv" "$INPUT" "$NO_MATCH_RE" >"$TMP/no-match-ignored.out" 2>"$TMP/no-match-ignored.err"; then
+    grep -q 'warning: field name matched no input lines' "$TMP/no-match-ignored.err" && pass '--ignore permits and warns about empty fields' || fail '--ignore permits and warns about empty fields'
+else
+    fail '--ignore permits an empty field'
 fi
 
-if ! "$BIN_PATH" "$SHUF_10" >/dev/null 2>&1; then
-	pass "Exits non-zero when only 1 positional argumet is supplied"
+BAD_RE=$TMP/bad.re
+printf '[\n' > "$BAD_RE"
+assert_failure 'invalid regular expressions are rejected' "$BIN" --ignore "$INPUT" "$BAD_RE"
+
+FIELD_DIR=$TMP/field-output
+mkdir -p "$FIELD_DIR"
+assert_success 'formatted numbered field filenames are supported' \
+    "$BIN" --nocolor --output "$TMP/with-fields.tsv" --fields="$FIELD_DIR/field_%04d.txt" "$INPUT" "$REGEX"
+assert_success 'first numbered field file exists' test -s "$FIELD_DIR/field_0001.txt"
+assert_success 'second numbered field file exists' test -s "$FIELD_DIR/field_0002.txt"
+assert_contains 'field file contains only its extracted values' 'Fedora' "$(cat "$FIELD_DIR/field_0001.txt")"
+
+DEFAULT_FIELDS=$TMP/default-fields
+mkdir -p "$DEFAULT_FIELDS"
+(
+    cd "$DEFAULT_FIELDS" || exit 1
+    "$BIN" --fields --nocolor --output "$TMP/default-fields-table.tsv" "$INPUT" "$REGEX"
+) && [[ -s $DEFAULT_FIELDS/distro && -s $DEFAULT_FIELDS/version && -s $DEFAULT_FIELDS/date ]] &&
+    pass '--fields without a pattern uses declared field names as filenames' ||
+    fail '--fields without a pattern uses declared field names as filenames'
+assert_contains 'named distro field file contains extracted distro values' 'Fedora' "$(cat "$DEFAULT_FIELDS/distro")"
+
+YAML_REGEX=$TMP/yaml-style.re
+cat > "$YAML_REGEX" <<'REGEX'
+#!/usr/bin/env format
+# Inline, multiline, and tab-separated declarations are accepted.
+distro:
+    ^(Debian|Fedora|Ubuntu)$
+version:	^[0-9]+(\.[0-9]+)?$
+date:
+	^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+REGEX
+YAML_FIELDS=$TMP/yaml-fields
+mkdir -p "$YAML_FIELDS"
+(
+    cd "$YAML_FIELDS" || exit 1
+    "$BIN" --fields --show-fields --nocolor --output "$TMP/yaml-fields-table.tsv" "$INPUT" "$YAML_REGEX"
+) && [[ -s $YAML_FIELDS/distro && -s $YAML_FIELDS/version && -s $YAML_FIELDS/date ]] &&
+    pass 'YAML-style multiline and tab-separated named fields are parsed and written' ||
+    fail 'YAML-style multiline and tab-separated named fields are parsed and written'
+assert_contains 'multiline named field is represented in table headers' 'distro  version  date' "$(head -n 1 "$TMP/yaml-fields-table.tsv")"
+
+MIXED_REGEX=$TMP/mixed.re
+cat > "$MIXED_REGEX" <<'REGEX'
+distro: ^(Debian|Fedora|Ubuntu)$
+^[0-9]+(\.[0-9]+)?$
+date: ^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+REGEX
+MIXED_FIELDS=$TMP/mixed-fields
+mkdir -p "$MIXED_FIELDS"
+(
+    cd "$MIXED_FIELDS" || exit 1
+    "$BIN" --fields --nocolor --output "$TMP/mixed-fields-table.tsv" "$INPUT" "$MIXED_REGEX"
+) && [[ -s $MIXED_FIELDS/distro && -s $MIXED_FIELDS/field_2 && -s $MIXED_FIELDS/date ]] &&
+    pass 'unnamed fields in a mixed regex file receive their positional field_N name' ||
+    fail 'unnamed fields in a mixed regex file receive their positional field_N name'
+
+UNNAMED_REGEX=$TMP/unnamed.re
+cat > "$UNNAMED_REGEX" <<'REGEX'
+^(Debian|Fedora|Ubuntu)$
+^[0-9]+(\.[0-9]+)?$
+^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+REGEX
+UNNAMED_FIELDS=$TMP/unnamed-fields
+mkdir -p "$UNNAMED_FIELDS"
+(
+    cd "$UNNAMED_FIELDS" || exit 1
+    "$BIN" --fields --nocolor --output "$TMP/unnamed-fields-table.tsv" "$INPUT" "$UNNAMED_REGEX"
+) && [[ -s $UNNAMED_FIELDS/field_1 && -s $UNNAMED_FIELDS/field_2 && -s $UNNAMED_FIELDS/field_3 ]] &&
+    pass 'fully unnamed regex files retain field_1, field_2, and field_3 filenames' ||
+    fail 'fully unnamed regex files retain field_1, field_2, and field_3 filenames'
+
+DUPLICATE_REGEX=$TMP/duplicate.re
+cat > "$DUPLICATE_REGEX" <<'REGEX'
+name: ^(Debian|Fedora|Ubuntu)$
+name:
+    ^[0-9]+(\.[0-9]+)?$
+REGEX
+if "$BIN" --fields --nocolor --output "$TMP/duplicate.tsv" "$INPUT" "$DUPLICATE_REGEX" >"$TMP/duplicate.out" 2>"$TMP/duplicate.err"; then
+    fail 'duplicate field names are rejected'
 else
-	fail "Should exit non-zero when only 1 positional argumet is supplied"
+    grep -q "duplicate field name 'name'" "$TMP/duplicate.err" && pass 'duplicate field names are rejected with a useful error' || fail 'duplicate field names are rejected with a useful error'
 fi
+assert_failure 'duplicate field names are rejected even when --fields is not requested' \
+    "$BIN" --nocolor --output "$TMP/duplicate-without-fields.tsv" "$INPUT" "$DUPLICATE_REGEX"
 
-if ! "$BIN_PATH" "$SHUF_10" "$REGEX_10" "$tmp/extra_arg" >/dev/null 2>&1; then
-	pass "Exits non-zero when too many positional arguments are supplied"
-else
-	fail "Should exit non-zero when too many positional arguments are supplied"
-fi
+GENERATED_COLLISION_REGEX=$TMP/generated-collision.re
+cat > "$GENERATED_COLLISION_REGEX" <<'REGEX'
+field_2: ^(Debian|Fedora|Ubuntu)$
+^[0-9]+(\.[0-9]+)?$
+REGEX
+assert_failure 'explicit names cannot collide with generated field_N names' \
+    "$BIN" --fields --nocolor --output "$TMP/generated-collision.tsv" "$INPUT" "$GENERATED_COLLISION_REGEX"
 
-if ! "$BIN_PATH" "$SHUF_10" "$tmp/missing_regex.re" >/dev/null 2>&1; then
-	pass "Exits non-zero when regex file does not exist"
-else
-	fail "Should exit non-zero when regex file does not exist"
-fi
+MISSING_CONTINUATION_REGEX=$TMP/missing-continuation.re
+printf 'date:\n^[0-9]{4}-[0-9]{2}-[0-9]{2}$\n' > "$MISSING_CONTINUATION_REGEX"
+assert_failure 'a multiline named expression must be indented below its name' \
+    "$BIN" --nocolor --output "$TMP/missing-continuation.tsv" "$INPUT" "$MISSING_CONTINUATION_REGEX"
 
-if ! "$BIN_PATH" --unknown-opt "$SHUF_10" "$REGEX_10" >/dev/null 2>&1; then
-	pass "Rejects unknown long option"
-else
-	fail "Should reject unkown long option"
-fi
+assert_failure 'unsafe printf conversions in field patterns are rejected' \
+    "$BIN" --fields='field_%s' --nocolor --output "$TMP/invalid-pattern.tsv" "$INPUT" "$REGEX"
+assert_failure 'output cannot overwrite an input file' \
+    "$BIN" --nocolor --output "$INPUT" "$INPUT" "$REGEX"
 
-if ! "$BIN_PATH" "$tmp/missing_file.txt" "$REGEX_10" >/dev/null 2>&1; then
-	pass "Exits non-zero when input file does not exist"
-else
-	fail "Should exit non-zero when input file does not exist"
-fi
+SPACE_INPUT="$TMP/input with spaces.txt"
+cp -- "$INPUT" "$SPACE_INPUT"
+assert_success 'paths containing spaces are handled safely' \
+    "$BIN" --nocolor --output "$TMP/space output.tsv" "$SPACE_INPUT" "$REGEX"
 
+HELPER_INPUT=$("$ROOT/bin/format-test-input")
+HELPER_REGEX=$("$ROOT/bin/format-test-regex")
+[[ -r $HELPER_INPUT && -r $HELPER_REGEX ]] && pass 'example helper commands print readable fixture paths' || fail 'example helper commands print readable fixture paths'
 
-MM_SINGLE="$tmp/mm_single.txt"
-make_mismatch_file "$MM_SINGLE" 3
-if ! "$BIN_PATH" --nocolor "$MM_SINGLE" "$REGEX_10" >"$tmp/mm_s_out" 2>"$tmp/mm_s_err" &&
-	grep -q "FIELD MISMATCH" "$tmp/mm_s_err" &&
-	grep -q "Field 3: 13" "$tmp/mm_s_err"; then
-	pass "Single-field mismatch (Field 3: 12 vs 12) detected and highlighted"
-else
-	fail "Single-field mismatch detection/highlighting"
-fi
-
-MM_SPLIT="$tmp/mm_50_50.txt"
-make_mismatch_file "$MM_SPLIT" 1 2 3 4 5
-if ! "$BIN_PATH" "$MM_SPLIT" "$REGEX_10" >"$tmp/mm_50_out" 2>"$tmp/mm_50_err" &&
-	grep -q "FIELD MISMATCH" "$tmp/mm_50_err" &&
-	grep -q "Field 9: 12" "$tmp/mm_50_err"; then
-	pass "50/50 split mismatch (5 vs 5 of 10 fields) detected with 2nd-half emphasis"
-else
-	fail "50/50 split mismatch detection/highlighting"
-fi
-
-IGN_OUT="$tmp/ignored_10.tsv"
-if "$BIN_PATH" --ignore --nocolor --output "$IGN_OUT" "$MM_SINGLE" "$REGEX_10" >/dev/null 2>&1 &&
-	[[ -s "$IGN_OUT" ]] &&
-	! grep -qF $'\033[' "$IGN_OUT"; then
-	pass "--ignore with --nocolor writes uncolored despite mismatch"
-else
-	fail "--ignore with --nocolor"
-fi
-
-
-
-WORK_DIR="$tmp/work"
-WORK_BIN_PATH="$WORK_DIR/src/format"
-mkdir -p "$WORK_DIR/src"
-
-WORK_FILES=("BIN" "SHUF" "REGEX")
-i=0
-for file in "$BIN_PATH" "$SHUF_10" "$REGEX_10"; do
-	cat "$file" > "$WORK_DIR/${WORK_FILES[i]}"
-	(( i++ ))
-done
-
-if (
-	cd "$WORK_DIR" || exit 1
-	chmod 755 $WORK_DIR/BIN
-	$WORK_DIR/BIN $WORK_DIR/SHUF $WORK_DIR/REGEX >/dev/null 2>&1 || exit 1
-	[[ -f output.tsv ]] || exit 1
-
-	tokens_first_row=$(head -n 1 output.tsv | awk '{print NF}')
-	last_col=$(head -n 1 output.tsv | awk '{print $NF}')
-	rows=$(wc -l < output.tsv)
-	[[ "$tokens_first_row" -eq 10 && "$rows" -eq "$ROWS" ]] || exit 1
-	[[ "$last_col" =~ ^ZN:Z[0-9]{2}$ ]] || exit 1
-
-	$WORK_DIR/BIN $WORK_DIR/SHUF $WORK_DIR/REGEX >/dev/null 2>&1 || exit 1
-	rows_after_overwrite=$(wc -l < output.tsv)
-	[[ "$rows_after_overwrite" -eq "$ROWS" ]] || exit 1
-
-	$WORK_DIR/BIN --append $WORK_DIR/SHUF $WORK_DIR/REGEX >/dev/null 2>&1 || exit 1
-	rows_after_append=$(wc -l < output.tsv)
-	[[ "$rows_after_append" -eq $(( ROWS * 2 )) ]] || exit 1
-); then
-	pass "10-field output (ignoring comments/shebang), overwrite, and --append"
-else
-	fail "10-field output, overwrite, or --append"
-fi
-
-CUSTOM_OUT="$tmp/custom_10.tsv"
-STDOUT_COL=$("$BIN_PATH" --output=1 "$SHUF_10" "$REGEX_10" 2>/dev/null)
-STDOUT_NO_COL=$("$BIN_PATH" -o 1 -C "$SHUF_10" "$REGEX_10" 2>/dev/null)
-
-if "$BIN_PATH" --output "$CUSTOM_OUT" "$SHUF_10" "$REGEX_10" >/dev/null 2>&1 &&
-	[[ -s "$CUSTOM_OUT" ]] &&
-	printf "%s" "$STDOUT_COL" | grep -q $'\033\[' &&
-	! printf "%s" "$STDOUT_NO_COL" | grep -q $'\033\['; then
-	pass "Custom --output file, colored stdout (--output=1), and -C suppression"
-else
-	fail "Custom --output file or stdout color toggling"
-fi
-
-printf "\nTest Summary: %d passed, %d failed\n" "$PASS" "$FAIL"
-[[ "$FAIL" -eq 0 ]]
+printf '\nTest summary: %d passed, %d failed\n' "$PASS" "$FAIL"
+((FAIL == 0))
