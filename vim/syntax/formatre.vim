@@ -5,11 +5,18 @@
 " Version:	@VERSION@
 " URI:		https://github.com/RIDDDLE-EN/FORMAT
 "
+" Syntax highlighting for named fields and GNU grep -E expressions in .re files
 if exists("b:current_syntax")
 	finish
 endif
 
 syntax case match
+
+# Field declarations `name: pattern. The value may continue on a more-indented line
+syntax match formatreFieldDeclaration /^\s*[A-Za-z_][A-Za-z0-9_-]*\s*:/ contains=fomatreFiledName,formatreFieldSeparator
+syntax match formatreFieldName /\<[A-Za-z_][A-Za-z0-9_-]*\ze\s*:/ contained
+syntax match formatreFieldSeparator /:/ contained
+
 
 # Shebang and comment
 syntax match formatreShebang /\%1l^#!.*$/
@@ -34,6 +41,10 @@ syntax match formatreValidRange /[A-Z]-[A-Z]\|[a-z]-[a-z]\|[0-9]-[0-9]/ containe
 syntax match formatreInValidRange /[A-Z]-[a-z]\|[a-z]-[A-Z]\|[0-9]-[A-Z]\|[A-Z]-[0-9]\|[0-9]-[a-z]\|[a-z]-[0-9]/ contained
 syntax match formatreClassEscape /\\./ contained
 
+highlight default link formatreFieldDeclaration	Normal
+highlight default link formatreFieldName	Identifier
+highlight default link formatreFieldSeparator	Delimiter
+highlight default link formatreDuplicateName	Error
 highlight default link formatreShebang 		PreProc
 highlight default link formatreComment 		Comment
 highlight default link formatreAnchor		Statement
