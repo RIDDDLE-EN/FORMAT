@@ -1,46 +1,70 @@
 #!/usr/bin/env bash
 
 format_usage() {
-    cat <<'USAGE'
-format - arrange lines from a mixed file into regex-defined fields
+	printf "\n%sformat%s - Arrange lines from a mixed file into regex-defined fields.\n\n" "$GREEN" "$RESET"
 
-USAGE:
-  format [OPTIONS] INPUT-FILE REGEX-FILE
+	printf "%sUSAGE:%s\n" "$BOLD" "$RESET"
 
-OPTIONS:
-  -h, --help                 Show this help and exit.
-  -V, --version              Show the installed version.
-  -i, --ignore               Allow fields to contain different numbers of lines.
-  -o, --output FILE          Write the table to FILE (default: output.tsv).
-      --output=1             Write the table to standard output.
-  -a, --append               Append to the table output instead of replacing it.
-  -f, --fields[=PATTERN]     Also write each extracted field to a separate file.
-                             Uses field names, or field_1, field_2, ... if unnamed.
-                             Example: --fields=field_%04d.txt overrides these names.
-  -s, --serial               Put each field on its own line, joining its values
-                             with tabs (the behavior of paste --serial).
-  -S, --show-fields          Add field names as table headers.
-  -C, --nocolor              Disable ANSI colors in standard-output mode.
+	printf "  %sformat%s [%sOPTIONS%s] %sINPUT-FILE REGEX-FILE%s\n\n"\
+		"$CYAN" "$RESET" "$YELLOW" "$RESET" "$GREEN" "$RESET"
 
-REGEX-FILE FORMAT:
-  One extended regular expression per field. Blank lines and lines beginning
-  with # are ignored. A shebang is therefore safe at the top of the file.
-  Name a field inline with 'name: REGEX', or put its indented regex below:
+	printf "%sOPTIONS:%s\n" "$BOLD" "$RESET"
 
-  Example:
-    #!/usr/bin/env format
-    distro: ^(Debian|Fedora|Ubuntu)$
-    version:
-      ^[0-9]+(\.[0-9]+)?$
-    date:	^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+	printf "  %s-h, --help%s               Show this %sHELP%s and exit.\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
 
-  Field names must be unique. Unnamed expressions are labeled field_1, etc.
+	printf "  %s-V, --version%s            Show the installed %sVERSION%s.\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
 
-NOTES:
-  Every expression must match at least one input line unless --ignore is used.
-  Without --ignore, all fields must contain the same number of matching lines.
-  Fields are matched independently; matches keep their original input order.
-USAGE
+	printf "  %s-i, --ignore%s             Allow fields to contain different number of lines.\n"\
+		"$YELLOW" "$RESET"
+
+	printf "  %s-o, --output FILE%s        Write the table to %sFILE%s (default: %soutput.tsv%s).\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET" "$CYAN" "$RESET"
+
+	printf "  %s    --output=1%s           Write the table to %sSTDOUT%s.\n"\
+		"$YELLOW" "$RESET" "$CYAN" "$RESET"
+
+	printf "  %s-a, --append%s             %sAPPEND%s to the table output instead of replacing it.\n" \
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
+
+	printf "  %s-s, --serial%s             Put each field on its own line, joining its values with tabs.\n"\
+		"$YELLOW" "$RESET"
+
+	printf "                              (the behavior of %spaste --serial%s).\n" \
+		"$CYAN" "$RESET"
+
+	printf "  %s-S, --show-fields%s        Add field names as table headers.\n" "$YELLOW" "$RESET"
+
+	printf "  %s-C, --nocolor%s            Disable ANSI %sCOLORS%s in stdout mode.\n\n"\
+		"$YELLOW" "$RESET" "$BOLD" "$RESET"
+
+	printf "%sREGEX-FILE FORMAT:%s\n" "$BOLD" "$RESET"
+	printf "  One extended regular experession per field.\n"
+	printf "  Blank lines and lines begining with %s#%s are ignored.\n" "$YELLOW" "$RESET"
+	printf "  A shebang is safe at the top of the file. shebang is %s#!/usr/bin/env format%s.\n" \
+		"$GREEN" "$RESET"
+	printf "  Name a field inline with '%sname%s: %sREGEX%s', or put its indented regex below:\n" \
+		"$CYAN" "$RESET" "$MAGENTA" "$RESET"
+	printf "  %sExample:%s\n" "$BOLD" "$RESET"
+	printf "    %s#!/usr/bin/env format%s\n" "$GREEN" "$RESET"
+	printf "    %sdistro%s: %s^(Debian|Fedora|Ubuntu)$%s\n" "$CYAN" "$RESET" "$MAGENTA" "$RESET"
+	printf "    %sversion%s: \n" "$CYAN" "$RESET"
+	printf "      %s^[0-9]+(\.[0-9]+)?$%s\n" "$MAGENTA" "$RESET"
+	printf "    %sdate%s:   %s^[0-9]{4}-[0-9{2}-[0-9]{2}%s\n\n" "$CYAN" "$RESET" "$MAGENTA" "$RESET"
+	printf "  Field names must be unique. Unnamed expressions are labeled %sfield_1,%s etc\n\n"\
+		"$YELLOW" "$RESET"
+
+	printf "%sEXAMPLES:%s\n" "$BOLD" "$RESET"
+	printf "  %sformat -iao out.tsv input.txt regex.re%s\n" "$CYAN" "$RESET"
+	printf "  %sformat --ignore --show-fields --append --output=1 input.txt regex.re%s\n\n" "$CYAN" "$RESET"
+
+	printf "%sNOTES%s\n" "$BOLD" "$RESET"
+	printf "  Every expression must match at least one input line unless %s--ignore%s is used.\n"\
+		"$YELLOW" "$RESET"
+	printf "  Without %s--ignore%s, all fields must contain the same number of matching lines.\n"\
+		"$YELLOW" "$RESET"
+	printf "  Fields are matched independently; matches keep their original input order.\n"
 }
 
 format_parse_arguments() {

@@ -107,6 +107,7 @@ format_write_table() {
 }
 
 format_main() {
+    format_init_colors
     format_parse_arguments "$@"
 
     FORMAT_TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/format.XXXXXXXX") || format_die 'could not create temporary directory'
