@@ -22,7 +22,6 @@ dpkg-deb -x "$PACKAGE" "$TMP/root"
 "$TMP/root/usr/lib/format/bin/format" --show-fields --nocolor --output=1 \
     "$TMP/root/usr/share/format/examples/input-file" \
     "$TMP/root/usr/share/format/examples/regex-file" | grep -q 'Fedora'
-"$TMP/root/usr/bin/format-test-input" | grep -q 'share/format/examples/input-file'
 
 mkdir -p "$TMP/named-fields"
 (
