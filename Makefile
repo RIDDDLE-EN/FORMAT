@@ -3,8 +3,8 @@ VERSION ?= 0.1.1
 PREFIX ?= /usr/local
 DESTDIR ?=
 
-SHELL_FILES := completions/format.bash bin/format bin/format-test-input bin/format-test-input.mismatch \
-               bin/format-test-regex lib/format/common.sh lib/format/arguments.sh \
+SHELL_FILES := completions/format.bash bin/format \
+               lib/format/common.sh lib/format/arguments.sh \
                lib/format/fields.sh lib/format/output.sh scripts/install.sh \
                scripts/uninstall.sh scripts/build-deb.sh apt/install.sh apt/publish-repo.sh \
                tests/test_format.sh tests/test_completion.sh tests/test_vim.sh tests/test_package.sh

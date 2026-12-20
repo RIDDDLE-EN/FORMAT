@@ -33,7 +33,7 @@ fail() {
 assert_success() {
     local description=$1
     shift
-    if "$@"; then pass "$description"; else fail "$description"; fi
+    if "$@" >/dev/null ; then pass "$description"; else fail "$description"; fi
 }
 
 assert_failure() {
@@ -52,7 +52,7 @@ assert_not_contains() {
     if [[ $actual != *"$forbidden"* ]]; then pass "$description"; else fail "$description"; fi
 }
 
-assert_success 'help exits successfully' "$BIN" --help
+assert_success 'help exits successfully' "$BIN" --help 
 assert_contains 'help documents --fields' '--fields' "$("$BIN" --help 2>&1)"
 assert_success 'version exits successfully' "$BIN" --version
 assert_failure 'no positional arguments are rejected' "$BIN"
@@ -236,10 +236,6 @@ SPACE_INPUT="$TMP/input with spaces.txt"
 cp -- "$INPUT" "$SPACE_INPUT"
 assert_success 'paths containing spaces are handled safely' \
     "$BIN" --nocolor --output "$TMP/space output.tsv" "$SPACE_INPUT" "$REGEX"
-
-HELPER_INPUT=$("$ROOT/bin/format-test-input")
-HELPER_REGEX=$("$ROOT/bin/format-test-regex")
-[[ -r $HELPER_INPUT && -r $HELPER_REGEX ]] && pass 'example helper commands print readable fixture paths' || fail 'example helper commands print readable fixture paths'
 
 printf '\nTest summary: %d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

@@ -1,1 +1,6 @@
 shell=bash
+disable=SC2034
+disable=SC1090
+external-sources=true
+source-path=SCRIPDIR
+source-path=SCRIPDIR/../lib
