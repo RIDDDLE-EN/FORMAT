@@ -20,10 +20,6 @@ install -d \
     "$DESTDIR$PREFIX/share/vim/vimfiles/syntax"
 
 install -m 755 "$ROOT/bin/format" "$DESTDIR$PREFIX/lib/format/bin/format"
-for helper in format-test-input format-test-input.mismatch format-test-regex; do
-    install -m 755 "$ROOT/bin/$helper" "$DESTDIR$PREFIX/lib/format/bin/$helper"
-    ln -sfn "../lib/format/bin/$helper" "$DESTDIR$PREFIX/bin/$helper"
-done
 install -m 644 "$ROOT"/lib/format/*.sh "$DESTDIR$PREFIX/lib/format/lib/format/"
 install -m 644 "$ROOT"/share/examples/* "$DESTDIR$PREFIX/share/format/examples/"
 printf '%s\n' "$VERSION" > "$DESTDIR$PREFIX/share/format/version"

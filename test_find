@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+
+for file in $(find . -type f -print0 | sort -z); do
+	printf "%s\n" "$file"
+done
