@@ -30,11 +30,12 @@ for package in "${packages[@]}"; do
 done
 
 for architecture in amd64 arm64 armhf i386; do
-    index_dir=$SITE_DIR/dists/stable/main/binary-$architecture
+    index_rel=dists/stable/main/binary-$architecture
+    index_dir="$SITE_DIR/$index_rel"
     mkdir -p -- "$index_dir"
     (
         cd -- "$SITE_DIR"
-        dpkg-scanpackages pool /dev/null > "$index_dir/Packages"
+        dpkg-scanpackages pool /dev/null > "$index_rel/Packages"
     )
     gzip -9n -c "$index_dir/Packages" > "$index_dir/Packages.gz"
 done
