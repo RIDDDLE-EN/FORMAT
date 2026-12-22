@@ -44,4 +44,6 @@ install -D -m 0644 "$TEMP_DIR/format.sources" "$SOURCE_FILE"
 
 apt-get update
 apt-get install -y format
+
+hash -r
 printf '\nformat is installed. Try: format --help\n'
